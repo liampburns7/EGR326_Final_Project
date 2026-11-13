@@ -20,6 +20,10 @@ set(MX_Application_Src
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/systick.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/stepper.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/i2c.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/spi.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/ILI9341.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/led.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/keypad.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/button.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/USART.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/syscalls.c
