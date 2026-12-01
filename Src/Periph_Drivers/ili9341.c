@@ -424,8 +424,8 @@ void DrawCharS(int16_t x, int16_t y, char c, int16_t textColor, int16_t bgColor,
   uint8_t line; // vertical column of pixels of character in font
   int32_t i, j;
 
-  if((x >= TFT_WIDTH)            || // Clip right
-     (y >= TFT_HEIGHT)           || // Clip bottom
+  if((x >= ILI_TFTwidth)            || // Clip right
+     (y >= ILI_TFTheight)           || // Clip bottom
      ((x + 5 * size - 1) < 0) || // Clip left
      ((y + 8 * size - 1) < 0))   // Clip top
     return;
@@ -454,13 +454,14 @@ void DrawCharS(int16_t x, int16_t y, char c, int16_t textColor, int16_t bgColor,
   }
 }
 
-void DrawStringS(uint16_t x, uint16_t y, char *str, uint16_t textColor, uint16_t bgColor, uint8_t size)
+void DrawStringS(uint16_t x, uint16_t y, const char *str, uint16_t textColor, uint16_t bgColor, uint8_t size)
 {
     while (*str) {  // Traverse through entire string
         DrawCharS(x, y, *str, textColor, bgColor, size);  // Print current character
 
         x += 6 * size;  // (5 pixels wide + 1 pixel spacing) * size
         str++;  // Increment pointer
+
     }
 }
 

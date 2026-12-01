@@ -17,23 +17,27 @@ set(MX_Include_Dirs
 # STM32CubeMX generated application sources
 set(MX_Application_Src
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/main.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/systick.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/stepper.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/i2c.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/spi.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/ILI9341.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/led.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/keypad.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/button.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/USART.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/syscalls.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/sysmem.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/menu.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/RccConfig.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/USART.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/button.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/ds3231.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/i2c.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/ili9341.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/keypad.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/led.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/rotary_encoder.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/spi.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/stepper.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/systick.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/System/syscalls.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/System/sysmem.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../startup_stm32f446xx.s
 )
 
 # STM32 HAL/LL Drivers
 set(STM32_Drivers_Src
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/system_stm32f4xx.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/System/system_stm32f4xx.c
 )
 
 # Drivers Midllewares

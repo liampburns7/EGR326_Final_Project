@@ -17,3 +17,10 @@ uint32_t millis(void)
 {
     return system_ms;
 }
+
+void systick_delayMS(uint32_t ms)
+{
+    uint32_t start = millis();
+
+    while ((uint32_t)(millis() - start) < ms);
+}
