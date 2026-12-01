@@ -31,21 +31,28 @@
 
 /******************** GLOBAL VARIABLES ********************/
 
-
 // State machine states
 typedef enum {
-    SYSTEM_STATE_BOOT,
-    SYSTEM_STATE_HOMING,
-    SYSTEM_STATE_IDLE,
-    SYSTEM_STATE_STAGE_1,
-    SYSTEM_STATE_STAGE_2,
-    SYSTEM_STATE_STAGE_3,
-    SYSTEM_STATE_UNLOCKING,
-    SYSTEM_STATE_SUCCESS,
-    SYSTEM_STATE_FAULT,
-    SYSTEM_STATE_PAUSE,
-    SYSTEM_STATE_TIMEOUT
+  SYSTEM_STATE_BOOT,
+  SYSTEM_STATE_HOMING,
+  SYSTEM_STATE_IDLE,
+  SYSTEM_STATE_STAGE_1,
+  SYSTEM_STATE_STAGE_2,
+  SYSTEM_STATE_STAGE_3,
+  SYSTEM_STATE_UNLOCKING,
+  SYSTEM_STATE_SUCCESS,
+  SYSTEM_STATE_FAULT,
+  SYSTEM_STATE_PAUSE,
+  SYSTEM_STATE_TIMEOUT
 } SystemState_t;
+
+typedef enum {
+  SYSTEM_DIFFICULTY_EASY,
+  SYSTEM_DIFFICULTY_MEDIUM,
+  SYSTEM_DIFFICULTY_HARD
+} SystemDifficulty_t;
+
+Button_t pause_button, hint_button, encoder_button;
 
 /******************** FUNCTION PROTOTYPES ********************/
 bool System_Init(void);
@@ -56,6 +63,7 @@ bool System_Home(void);
 int main(void)
 { 
   SystemState_t system_state = SYSTEM_STATE_BOOT;
+  SystemDifficulty_t system_difficulty = SYSTEM_DIFFICULTY_EASY;
 
   while (1) {
     switch (system_state) {
@@ -80,22 +88,18 @@ int main(void)
         break;
 
       case SYSTEM_STATE_IDLE:
+        Button_Update(&encoder_button, millis());
+
         // Wait for user menu input
         int32_t current_position = encoder_position;
         int32_t delta = current_position - last_encoder_position;
         
         // Build & Display Menu
-        if (menu_dirty) {
-          draw_menu("Select Difficulty", home_menu_options,
+
+        draw_menu("Select Difficulty", home_menu_options,
                     sizeof(home_menu_options) / sizeof(home_menu_options[0]), selected_option);
 
-          
-        }
-
-        if (ribbon_dirty) {
-          draw_ribbon();
-          ribbon_dirty = false;
-        }
+        draw_ribbon();
 
         if (delta != 0) {
           last_encoder_position = current_position;
@@ -117,7 +121,27 @@ int main(void)
           }
         }
 
-        __NOP();
+        if (Button_WasPressed(&encoder_button)) {
+          // Transition to next state based on selected option
+          switch (selected_option) {
+            case 0: // Easy
+              system_difficulty = SYSTEM_DIFFICULTY_EASY;
+              break;
+            case 1: // Medium
+              system_difficulty = SYSTEM_DIFFICULTY_MEDIUM;
+              break;
+            case 2: // Hard
+              system_difficulty = SYSTEM_DIFFICULTY_HARD;
+              break;
+            default:
+              system_state = SYSTEM_STATE_FAULT; // Invalid selection
+              break;
+          }
+
+          system_state = SYSTEM_STATE_STAGE_1; // Move to the first stage after selection
+        }
+
+        
         
         // Handle input events (Pause, Hint, Rotary update, etc.)
         
@@ -134,6 +158,18 @@ int main(void)
       case SYSTEM_STATE_STAGE_1:
         // Perform stage 1 operations
 
+        draw_instructions("Stage 1 Instructions", "Your task is to memorize and repeat a sequence of 4 digits. Press START to begin.");
+
+        while (!Button_WasPressed(&encoder_button)) {
+          // Wait for user to press the encoder button to start
+          draw_ribbon();
+          Button_Update(&encoder_button, millis());
+        }
+
+        __NOP(); // Placeholder for stage 1 operations
+
+        system_state = SYSTEM_STATE_STAGE_2; // Transition to next stage after completion
+
         // Display successive 4 digit code on screen, interval based on difficulty
           // Easy -> 1.5s, Medium -> 1s, Hard -> 0.7s
 
@@ -146,6 +182,19 @@ int main(void)
         break;
 
       case SYSTEM_STATE_STAGE_2:
+
+        draw_instructions("Stage 2 Instructions", "Your task is to solve the math problems to unlock the next stage. Press START to begin.");
+
+        while (!Button_WasPressed(&encoder_button)) {
+          // Wait for user to press the encoder button to start
+          draw_ribbon();
+          Button_Update(&encoder_button, millis());
+        }
+
+        __NOP(); // Placeholder for stage 2 operations
+
+        system_state = SYSTEM_STATE_STAGE_3; // Transition to next stage after completion
+
         // Perform stage 2 operations
 
         // Select predetermined combination of 3 digits 0-39 (difficulty based)
@@ -160,6 +209,18 @@ int main(void)
 
       case SYSTEM_STATE_STAGE_3:
         // Perform stage 3 operations
+
+        draw_instructions("Stage 3 Instructions", "Your task is to win red light green light. Press START to begin calibration.");
+
+        while (!Button_WasPressed(&encoder_button)) {
+          // Wait for user to press the encoder button to start
+          draw_ribbon();
+          Button_Update(&encoder_button, millis());
+        }
+
+        __NOP(); // Placeholder for stage 3 operations
+
+        system_state = SYSTEM_STATE_UNLOCKING; // Transition to next stage after completion
 
         // Display initial instructions on LCD
           // Show live distance feedback in color, progress bar?
@@ -176,10 +237,25 @@ int main(void)
 
       case SYSTEM_STATE_UNLOCKING:
         // Perform unlocking operations
+
+        DrawStringS(80, 165, "Unlocking...", RED, WHITE, 2);
+
+        __NOP(); // Placeholder for unlocking operations
+        delayMS(2000); // Simulate unlocking delay
+
+        system_state = SYSTEM_STATE_SUCCESS; // Transition to success state after unlocking
         break;
 
       case SYSTEM_STATE_SUCCESS:
         // Handle success state
+        Fill_Screen(GREEN);
+        DrawStringS(30, 30, "You Win!", WHITE, GREEN, 2);
+
+        __NOP(); // Placeholder for success operations
+        delayMS(3000); // Display success message for 3 seconds
+
+        menu_dirty = true; // Mark menu as dirty to redraw on return to idle
+        system_state = SYSTEM_STATE_IDLE; // Return to idle state after success
         break;
 
       case SYSTEM_STATE_FAULT:
@@ -204,6 +280,7 @@ int main(void)
 /******************** FUNCTION DEFINITIONS ********************/
 bool System_Init(void) {
   /* System initialization */
+  Timebase_Init();
 
   // DISPLAY INIT
   Display_Init();
@@ -215,10 +292,9 @@ bool System_Init(void) {
 
   init_encoder();
 
-  Button_t pause_button, hint_button, encoder_button;
   Button_Init(&pause_button, GPIOA, 0, true, BUTTON_DEBOUNCE_MS);
   Button_Init(&hint_button, GPIOA, 1, true, BUTTON_DEBOUNCE_MS);
-  Button_Init(&encoder_button, GPIOC, 9, true, BUTTON_DEBOUNCE_MS);
+  Button_Init(&encoder_button, GPIOC, 7, true, BUTTON_DEBOUNCE_MS);
 
 
 
