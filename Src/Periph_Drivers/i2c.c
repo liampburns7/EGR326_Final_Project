@@ -212,7 +212,7 @@ static bool I2C1_readMemory(uint8_t saddr, uint16_t maddr,
         I2C1->CR1 &= ~0x800; // Clear POS bit after reception
     }
 
-    // Case 3: Three or more bytes
+    // Case 3: Three or more bytesC
     else
     {
         I2C1_clearADDR();

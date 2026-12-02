@@ -16,6 +16,7 @@
 #include "spi.h"
 #include "I2C.h"
 #include "ILI9341.h"
+#include "MAX7219.h"
 #include "rotary_encoder.h"
 #include "led.h"
 #include "keypad.h"
@@ -285,6 +286,15 @@ bool System_Init(void) {
   // DISPLAY INIT
   Display_Init();
   Rotate_Display(3); // Landscape Inverted
+
+  // 7 SEGMENT INIT
+  MAX7219_Init();
+  MAX7219_Clear();
+
+  MAX7219_SetDigit(0, 0, false);
+
+  // KEYPAD INIT
+  Keypad_Init();
 
   // I2C INIT
   I2C1_init();
