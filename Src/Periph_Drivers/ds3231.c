@@ -58,6 +58,14 @@ float get_temperature(void)
   return integer_part + fractional_part;
 }
 
+uint8_t get_current_seconds(void) {
+  uint8_t raw = 0;
+  
+  I2C1_byteRead(SADDR, SEC_REG, &raw);
+
+  return BCD_To_Decimal(raw & 0x7FU);
+}
+
 bool eeprom_read(uint16_t address, uint8_t *data, uint16_t length)
 {
   if (address > DS3231_EEPROM_SIZE || length > DS3231_EEPROM_SIZE - address) {

@@ -32,6 +32,8 @@ typedef struct {
 void get_datetime(DateTime *dt);
 void set_datetime(DateTime dt);
 
+uint8_t get_current_seconds(void);
+
 float get_temperature();
 
 /* AT24C32 breakout EEPROM. Call I2C1_init() before use. */
