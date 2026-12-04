@@ -62,6 +62,12 @@ typedef enum {
 } Stage1State_t;
 
 typedef enum {
+  STAGE2_STATE_INSTRUCTIONS,
+  STAGE2_STATE_MATH_CHALLENGE,
+  STAGE2_STATE_GET_INPUT
+} Stage2State_t;
+
+typedef enum {
   SYSTEM_DIFFICULTY_EASY,
   SYSTEM_DIFFICULTY_MEDIUM,
   SYSTEM_DIFFICULTY_HARD
@@ -75,7 +81,8 @@ bool System_Home(void);
 
 void display_sequence(uint8_t *sequence, uint8_t length, uint16_t display_time_ms);
 void get_user_sequence(uint8_t *input_buffer, uint8_t length);
-bool compare_sequences(uint8_t *seq1, uint8_t *seq2, uint8_t length);
+void get_stage2_input(uint8_t *user_input, uint8_t length);
+bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length);
 
 /******************** MAIN ********************/
 
@@ -157,7 +164,7 @@ int main(void)
               break;
           }
 
-          system_state = SYSTEM_STATE_STAGE_1; // Move to the first stage after selection
+          system_state = SYSTEM_STATE_STAGE_2; // Move to the first stage after selection
         }
 
         
@@ -182,7 +189,7 @@ int main(void)
 
         // Display instructions for Stage 1
         // Spacing may look odd. Adjustments made for readability on TFT.
-        char instructions[3][100] = {
+        char instructions_stage1[3][100] = {
           "Memorize the sequence of 4 digits shown on the 7  segment display.",
           "Repeat the sequence usingthe keypad when prompted.",
           "A wrong entry will reset the sequence and generatea new one.",
@@ -197,8 +204,8 @@ int main(void)
           switch (stage1_state) {
             case STAGE1_STATE_INSTRUCTIONS:
 
-              for (uint8_t i = 0; i < sizeof(instructions) / sizeof(instructions[0]); i++) {
-                draw_instructions("Stage 1 Instructions", instructions[i], "Next");
+              for (uint8_t i = 0; i < sizeof(instructions_stage1) / sizeof(instructions_stage1[0]); i++) {
+                draw_instructions("Stage 1 Instructions", instructions_stage1[i], "Next");
 
                 while (!Button_WasPressed(&encoder_button)) {
                   // Wait for user to press the encoder button to start
@@ -274,7 +281,7 @@ int main(void)
               get_user_sequence(stage1_guess, STAGE1_NUM_DIGITS);
 
               // Compare user input with secret code
-              entry_match = compare_sequences(stage1_guess, stage1_secret, STAGE1_NUM_DIGITS);
+              entry_match = compare_answers(stage1_guess, stage1_secret, STAGE1_NUM_DIGITS);
 
               if (entry_match) {
                 draw_instructions("Stage 1", "Correct! Proceeding to next stage.", "Next");
@@ -315,28 +322,165 @@ int main(void)
 
       case SYSTEM_STATE_STAGE_2:
 
-        draw_instructions("Stage 2 Instructions", "Your task is to solve the math problems to unlock the next stage. Press START to begin.", "Next");
+        Stage2State_t stage2_state = STAGE2_STATE_INSTRUCTIONS;
+        entry_match = false;
+        uint8_t stage2_secret[3], stage2_guess[3];
 
-        while (!Button_WasPressed(&encoder_button)) {
-          // Wait for user to press the encoder button to start
-          draw_ribbon();
-          Button_Update(&encoder_button, millis());
+        // Display instructions for Stage 2
+        // Spacing may look odd. Adjustments made for readability on TFT.
+        char instructions_stage2[4][100] = {
+          "Solve the math problems  to unlock the next stage.",
+          "You will be asked to     enter a combination of 3 digits (0-39).",
+          "Enter the correct answersto proceed. A wrong entrywill reset the challenge.",
+          "Use the encoder dial to  select the answer and    press the encoder button to submit."
+        };
+
+        const char *const math_probs_easy[10] = {
+          "7 + 8",
+          "24 - 9",
+          "6 * 4",
+          "36 / 4",
+          "13 + 19",
+          "17 - 8",
+          "7 * 5",
+          "28 / 7",
+          "16 + 12",
+          "31 - 14"
+        };
+
+        const char *const math_probs_intermediate[10] = {
+          "5 * 6 - 8",
+          "18 / 3 + 7",
+          "4 * (3 + 5)",
+          "36 / (2 + 4)",
+          "7 + 4 * 6",
+          "30 - 3 * 7",
+          "(15 + 9) / 3",
+          "8 * 4 - 13",
+          "2 * 9 + 11",
+          "45 / 5 * 3"
+        };
+
+        const char *const math_probs_hard[10] = {
+          "8 * 3 / 2 + 5",
+          "3 * (9 - 4)+2",
+          "36 / 3 / 2",
+          "7 - 2 * (-4)",
+          "5 * 5 - 5 * 5",
+          "48 / (2 * 3)",
+          "2*(3*(4+1))",
+          "6 + 18 / 3*2",
+          "39 - (7+4)*3",
+          "8 - (3 - 12)"
+        };
+
+        const uint8_t math_ans_easy[10] = {
+          15, 15, 24, 9, 32, 9, 35, 4, 28, 17
+        };
+
+        const uint8_t math_ans_intermediate[10] = {
+          22, 13, 32, 6, 31, 9, 8, 19, 29, 27
+        };
+
+        const uint8_t math_ans_hard[10] = {
+          17, 17, 6, 15, 0, 8, 30, 18, 6, 17
+        };
+
+        while(!entry_match && system_state != SYSTEM_STATE_FAULT) {
+          switch (stage2_state) {
+            case STAGE2_STATE_INSTRUCTIONS:
+              for (uint8_t i = 0; i < sizeof(instructions_stage2) / sizeof(instructions_stage2[0]); i++) {
+                draw_instructions("Stage 2 Instructions", instructions_stage2[i], "Next");
+
+                while (!Button_WasPressed(&encoder_button)) {
+                  // Wait for user to press the encoder button to start
+                  draw_ribbon();
+                  Button_Update(&encoder_button, millis());
+                }
+              }
+
+              draw_instructions("Stage 2 Instructions", "Press the encoder button to start.", "Let's Go!");
+              
+              while (!Button_WasPressed(&encoder_button)) {
+                // Wait for user to press the encoder button to start
+                draw_ribbon();
+                Button_Update(&encoder_button, millis());
+              }
+
+              DrawStringS(96, 136, "3...", RED, WHITE, 4);
+              delayMS(1000);
+              DrawStringS(96, 136, "2...", RED, WHITE, 4);
+              delayMS(1000);
+              DrawStringS(96, 136, "1...", RED, WHITE, 4);
+              delayMS(1000);
+
+              
+              stage2_state = STAGE2_STATE_MATH_CHALLENGE;
+              break;
+
+            case STAGE2_STATE_MATH_CHALLENGE:
+              // Generate a new math challenge based on difficulty
+              clear_menu_area();
+
+              for (uint8_t i = 0; i < 3; i++) {
+                uint8_t rand_index = rand() % 10;
+                switch (system_difficulty) {
+                  case SYSTEM_DIFFICULTY_EASY:
+                    DrawStringS(20, 50 + i * 30, math_probs_easy[rand_index], RED, WHITE, 2);
+                    stage2_secret[i] = math_ans_easy[rand_index];
+                    break;
+                  case SYSTEM_DIFFICULTY_MEDIUM:
+                    DrawStringS(20, 50 + i * 30, math_probs_intermediate[rand_index], RED, WHITE, 2);
+                    stage2_secret[i] = math_ans_intermediate[rand_index];
+                    break;
+                  case SYSTEM_DIFFICULTY_HARD:
+                    DrawStringS(20, 50 + i * 30, math_probs_hard[rand_index], RED, WHITE, 2);
+                    stage2_secret[i] = math_ans_hard[rand_index];
+                    break;
+                  default:
+                    system_state = SYSTEM_STATE_FAULT; // Invalid difficulty
+                    break;
+                }
+              }
+
+              stage2_state = STAGE2_STATE_GET_INPUT;
+              break;
+
+            case STAGE2_STATE_GET_INPUT:
+              get_stage2_input(stage2_guess, 3);
+
+              entry_match = compare_answers(stage2_guess, stage2_secret, 3);
+
+              if (entry_match) {
+                draw_instructions("Stage 2", "Correct! Proceeding to next stage.", "Next");
+
+                while (!Button_WasPressed(&encoder_button)) {
+                  draw_ribbon();
+                  Button_Update(&encoder_button, millis());
+                }
+
+                system_state = SYSTEM_STATE_STAGE_3; // Move to next stage
+
+              } else {
+                draw_instructions("Stage 2", "Incorrect. New problems will be generated.", "Retry");
+
+                while (!Button_WasPressed(&encoder_button)) {
+                  draw_ribbon();
+                  Button_Update(&encoder_button, millis());
+                }
+
+                stage2_state = STAGE2_STATE_MATH_CHALLENGE; // Replay with new challenge
+              }
+
+              break;
+            
+            default:
+              system_state = SYSTEM_STATE_FAULT;
+              break;
+          }
         }
 
-        __NOP(); // Placeholder for stage 2 operations
-
         system_state = SYSTEM_STATE_STAGE_3; // Transition to next stage after completion
-
-        // Perform stage 2 operations
-
-        // Select predetermined combination of 3 digits 0-39 (difficulty based)
-        // Display corresponding math challenges for the digits
-        // Wait for user to select "ready"
-        // Echo user input on 7 segment display, show instructions on LCD
-        // User must press encoder pb to submit entry
-        // invalid entry gives red LED feedback, must retry same digit
-        // correct entry gives green LED feedback, move to next digit
-        // If all 3 digits are correct, transition to next stage
         break;
 
       case SYSTEM_STATE_STAGE_3:
@@ -477,7 +621,27 @@ void get_user_sequence(uint8_t *user_sequence, uint8_t length) {
   __NOP(); // Placeholder for user input logic
 }
 
-bool compare_sequences(uint8_t *seq1, uint8_t *seq2, uint8_t length) {
+void get_stage2_input(uint8_t *user_input, uint8_t length) {
+  /* Get user input sequence for stage 2 using rotary encoder */
+  
+  // Implement logic to read user input from the rotary encoder and store it in user_sequence
+  // This function should echo the user input on the 7-segment display as they enter it
+  // Blink the bottom 2 segments of the current digit on the 7-segment display to indicate that the user can enter a digit
+
+  for (uint8_t i = 0; i < length; i++) {
+    // Wait for user to select a digit using the rotary encoder
+    // Use encoder_position to determine the selected digit
+    // Use encoder_button to confirm the selection
+
+    while (!Button_WasPressed(&encoder_button)) {
+      draw_ribbon();
+      Button_Update(&encoder_button, millis());
+    }
+  }
+  __NOP(); // Placeholder for stage 2 user input logic
+}
+
+bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length) {
   /* Compare two sequences of digits */
   
   // Implement logic to compare the two sequences
