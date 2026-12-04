@@ -68,6 +68,14 @@ typedef enum {
 } Stage2State_t;
 
 typedef enum {
+  STAGE3_STATE_INSTRUCTIONS,
+  STAGE3_STATE_CALIBRATE,
+  STAGE3_STATE_RED_LIGHT,
+  STAGE3_STATE_GREEN_LIGHT,
+  STAGE3_STATE_SUCCESS
+} Stage3State_t;
+
+typedef enum {
   SYSTEM_DIFFICULTY_EASY,
   SYSTEM_DIFFICULTY_MEDIUM,
   SYSTEM_DIFFICULTY_HARD
@@ -82,6 +90,7 @@ bool System_Home(void);
 void display_sequence(uint8_t *sequence, uint8_t length, uint16_t display_time_ms);
 void get_user_sequence(uint8_t *input_buffer, uint8_t length);
 void get_stage2_input(uint8_t *user_input, uint8_t length);
+void calibrate_user_distance(void);
 bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length);
 
 /******************** MAIN ********************/
@@ -164,7 +173,7 @@ int main(void)
               break;
           }
 
-          system_state = SYSTEM_STATE_STAGE_2; // Move to the first stage after selection
+          system_state = SYSTEM_STATE_STAGE_3; // Move to the first stage after selection
         }
 
         
@@ -486,15 +495,80 @@ int main(void)
       case SYSTEM_STATE_STAGE_3:
         // Perform stage 3 operations
 
-        draw_instructions("Stage 3 Instructions", "Your task is to win red light green light. Press START to begin calibration.", "Next");
+        Stage3State_t stage3_state = STAGE3_STATE_INSTRUCTIONS;
+        uint8_t num_strikes;
+        uint16_t current_distance, distance_tolerance;
 
-        while (!Button_WasPressed(&encoder_button)) {
-          // Wait for user to press the encoder button to start
-          draw_ribbon();
-          Button_Update(&encoder_button, millis());
+        // Display instructions for Stage 3
+        // Spacing may look odd. Adjustments made for readability on TFT.
+        char instructions_stage3[4][100] = {
+          "It's time to play a little bit of red light, green light.",
+          "When prompted, place your hand in front of the box.",
+          "The screen will direct you until your hand is in the proper starting position.",
+          "Once your hand is in the right spot, a countdown will play and the game will begin."
+        };
+
+        while(!entry_match && system_state != SYSTEM_STATE_FAULT) {
+          switch (stage3_state) {
+            case STAGE3_STATE_INSTRUCTIONS:
+              for (uint8_t i = 0; i < sizeof(instructions_stage3) / sizeof(instructions_stage3[0]); i++) {
+                draw_instructions("Stage 3 Instructions", instructions_stage3[i], "Next");
+
+                while (!Button_WasPressed(&encoder_button)) {
+                  // Wait for user to press the encoder button to start
+                  draw_ribbon();
+                  Button_Update(&encoder_button, millis());
+                }
+              }
+
+              draw_instructions("Stage 3 Instructions", "Press the encoder button to begin calibration.", "Let's Go!");
+              
+              while (!Button_WasPressed(&encoder_button)) {
+                // Wait for user to press the encoder button to start
+                draw_ribbon();
+                Button_Update(&encoder_button, millis());
+              }
+
+              DrawStringS(96, 136, "3...", RED, WHITE, 4);
+              delayMS(1000);
+              DrawStringS(96, 136, "2...", RED, WHITE, 4);
+              delayMS(1000);
+              DrawStringS(96, 136, "1...", RED, WHITE, 4);
+              delayMS(1000);
+
+              
+              stage2_state = STAGE3_STATE_CALIBRATE;
+              break;
+
+            case STAGE3_STATE_CALIBRATE:
+              // Begin distance calibration
+              clear_menu_area();
+
+              calibrate_user_distance();
+
+              stage2_state = STAGE2_STATE_GET_INPUT;
+              break;
+
+            case STAGE3_STATE_RED_LIGHT:
+
+              break;
+
+            case STAGE3_STATE_GREEN_LIGHT:
+
+              break;
+
+            case STAGE3_STATE_SUCCESS:
+
+              break;
+            
+            default:
+              system_state = SYSTEM_STATE_FAULT;
+              break;
+          }
         }
 
-        __NOP(); // Placeholder for stage 3 operations
+
+
 
         system_state = SYSTEM_STATE_UNLOCKING; // Transition to next stage after completion
 
@@ -639,6 +713,10 @@ void get_stage2_input(uint8_t *user_input, uint8_t length) {
     }
   }
   __NOP(); // Placeholder for stage 2 user input logic
+}
+
+void calibrate_user_distance(void) {
+  
 }
 
 bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length) {
