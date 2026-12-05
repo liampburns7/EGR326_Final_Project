@@ -5,6 +5,8 @@
 
 #include "ILI9341.h"
 #include "ds3231.h"
+#include "stm32f446xx.h"
+#include "systick.h"
 
 const char *const home_menu_options[3] = {
   "Easy",
@@ -58,16 +60,13 @@ void draw_multiline(uint16_t x, uint16_t y, const char *instructions) {
 }
 
 void draw_menu(const char *title, const char *const menu_options[],
-               size_t num_options, uint8_t selection) 
+               uint8_t num_options, uint8_t selection) 
 {
-  // Update the ribbon to show the current date and time
-  draw_ribbon();
-  
   if (menu_dirty) {
     DrawStringS(15, 40, title, BLACK, WHITE, DEFAULT_FONT_SIZE);
     Draw_HLine(65, 360, 0, 3, BLACK);
 
-    for (size_t i = 0; i < num_options; i++) {
+    for (uint8_t i = 0; i < num_options; i++) {
       uint16_t x = 30;
       uint16_t y = 80 + (30 * i);
       uint8_t str_size = DEFAULT_FONT_SIZE;
@@ -130,5 +129,17 @@ void draw_instructions(const char *title, const char *instructions, const char *
   draw_multiline(10, 74, instructions);
 
   draw_selection(button_text, DEFAULT_FONT_SIZE, 160, 210, 20, 10, WHITE, BLACK, CENTER);
+}
+
+void display_countdown(uint8_t seconds, uint16_t x, uint16_t y, uint16_t scale) {
+  uint8_t countdown = seconds;
+  char countdown_str[10];
+
+  while (countdown > 0) {
+    sprintf(countdown_str, "%d...", countdown);
+    DrawStringS(x, y, countdown_str, RED, WHITE, scale);
+    systick_delayMS(1000);
+    countdown--;
+  }
 }
 

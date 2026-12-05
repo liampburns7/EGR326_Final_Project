@@ -20,7 +20,21 @@ uint32_t millis(void)
 
 void systick_delayMS(uint32_t ms)
 {
-    uint32_t start = millis();
+    const uint32_t start = millis();
+    uint32_t last_kick = start;
 
-    while ((uint32_t)(millis() - start) < ms);
+    IWDG->KR = 0xAAAAU;
+
+    for (;;) {
+        const uint32_t now = millis();
+
+        if (now - start >= ms) {
+            return;
+        }
+
+        if (now - last_kick >= 100U) {
+            IWDG->KR = 0xAAAAU;
+            last_kick = now;
+        }
+    }
 }

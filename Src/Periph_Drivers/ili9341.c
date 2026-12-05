@@ -296,8 +296,10 @@ void delayMicroS(uint16_t n)
 
 void delayMS(uint16_t n)
 {
-    while (n--)
+    while (n--) {
         delayMicroS(1000);
+        IWDG->KR = 0xAAAA; // Kick the dog
+    }
 }
 
 

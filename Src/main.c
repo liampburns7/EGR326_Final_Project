@@ -87,12 +87,16 @@ LED_t red_led, green_led;
 bool System_Init(void);
 bool System_Home(void);
 
+void IWDG_Init(void);
+
 void display_sequence(uint8_t *sequence, uint8_t length, uint16_t display_time_ms);
 void get_user_sequence(uint8_t *input_buffer, uint8_t length);
 void get_stage2_input(uint8_t *user_input, uint8_t length);
 void calibrate_user_distance(void);
 static void draw_strike_count(uint8_t strikes, uint8_t limit);
 bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length);
+
+void game_update(void);
 
 /******************** MAIN ********************/
 
@@ -131,11 +135,9 @@ int main(void)
         int32_t delta = current_position - last_encoder_position;
         
         // Build & Display Menu
-
+        game_update();
         draw_menu("Select Difficulty", home_menu_options,
                     sizeof(home_menu_options) / sizeof(home_menu_options[0]), selected_option);
-
-        
 
         if (delta != 0) {
           last_encoder_position = current_position;
@@ -174,20 +176,8 @@ int main(void)
               break;
           }
 
-          system_state = SYSTEM_STATE_STAGE_3; // Move to the first stage after selection
+          system_state = SYSTEM_STATE_STAGE_1; // Move to the first stage after selection
         }
-
-        
-        
-        // Handle input events (Pause, Hint, Rotary update, etc.)
-        
-        // Transition to next state based on user input
-        // Should be a menu with difficulty selection
-        // Hint button will be used to display a description of current selected difficulty
-        // Pause button will not do anything
-        // Rotary encoder will navigate options
-        // Menu will have 3 options: Easy, Medium, Hard
-        // Rotary encoder pb press selects current option
 
         break;
 
@@ -219,7 +209,7 @@ int main(void)
 
                 while (!Button_WasPressed(&encoder_button)) {
                   // Wait for user to press the encoder button to start
-                  draw_ribbon();
+                  game_update();
                   Button_Update(&encoder_button, millis());
                 }
               }
@@ -228,16 +218,11 @@ int main(void)
 
               while (!Button_WasPressed(&encoder_button)) {
                   // Wait for user to press the encoder button to start
-                  draw_ribbon();
+                  game_update();
                   Button_Update(&encoder_button, millis());
               }
-              
-              DrawStringS(96, 136, "3...", RED, WHITE, 4);
-              delayMS(1000);
-              DrawStringS(96, 136, "2...", RED, WHITE, 4);
-              delayMS(1000);
-              DrawStringS(96, 136, "1...", RED, WHITE, 4);
-              delayMS(1000);
+
+              display_countdown(3, 128, 144,3);
 
               stage1_state = STAGE1_STATE_DISPLAY_SEQ;
               
@@ -263,14 +248,14 @@ int main(void)
                   break;
               }
 
-              draw_ribbon();
+              game_update();
               
               display_sequence(stage1_secret, STAGE1_NUM_DIGITS, sequence_display_time_ms);
 
               draw_instructions("Stage 1", "Sequence Displayed. Pressthe hint button to replayor continue when you're  ready to enter the code.", "Continue");
 
               while (!Button_WasPressed(&hint_button) && !Button_WasPressed(&encoder_button)) {
-                draw_ribbon();
+                game_update();
                 Button_Update(&hint_button, millis());
                 Button_Update(&encoder_button, millis());
               }
@@ -297,7 +282,7 @@ int main(void)
                 draw_instructions("Stage 1", "Correct! Proceeding to next stage.", "Next");
 
                 while (!Button_WasPressed(&encoder_button)) {
-                  draw_ribbon();
+                  game_update();
                   Button_Update(&encoder_button, millis());
                 }
 
@@ -307,7 +292,7 @@ int main(void)
                 draw_instructions("Stage 1", "Incorrect. A new sequence will be generated.", "Retry");
 
                 while (!Button_WasPressed(&encoder_button)) {
-                  draw_ribbon();
+                  game_update();
                   Button_Update(&encoder_button, millis());
                 }
 
@@ -417,13 +402,7 @@ int main(void)
                 Button_Update(&encoder_button, millis());
               }
 
-              DrawStringS(96, 136, "3...", RED, WHITE, 4);
-              delayMS(1000);
-              DrawStringS(96, 136, "2...", RED, WHITE, 4);
-              delayMS(1000);
-              DrawStringS(96, 136, "1...", RED, WHITE, 4);
-              delayMS(1000);
-
+              display_countdown(3, 128, 144,3);
               
               stage2_state = STAGE2_STATE_MATH_CHALLENGE;
               break;
@@ -551,14 +530,8 @@ int main(void)
                 Button_Update(&encoder_button, millis());
               }
 
-              DrawStringS(96, 136, "3...", RED, WHITE, 4);
-              delayMS(1000);
-              DrawStringS(96, 136, "2...", RED, WHITE, 4);
-              delayMS(1000);
-              DrawStringS(96, 136, "1...", RED, WHITE, 4);
-              delayMS(1000);
+              display_countdown(3, 128, 144,3);
 
-              
               stage3_state = STAGE3_STATE_CALIBRATE;
               break;
 
@@ -698,7 +671,7 @@ int main(void)
         DrawStringS(80, 165, "Unlocking...", RED, WHITE, 2);
 
         __NOP(); // Placeholder for unlocking operations
-        delayMS(2000); // Simulate unlocking delay
+        systick_delayMS(2000); // Simulate unlocking delay
 
         system_state = SYSTEM_STATE_SUCCESS; // Transition to success state after unlocking
         break;
@@ -709,7 +682,7 @@ int main(void)
         DrawStringS(30, 30, "You Win!", WHITE, GREEN, 2);
 
         __NOP(); // Placeholder for success operations
-        delayMS(3000); // Display success message for 3 seconds
+        systick_delayMS(3000); // Display success message for 3 seconds
 
         menu_dirty = true; // Mark menu as dirty to redraw on return to idle
         system_state = SYSTEM_STATE_IDLE; // Return to idle state after success
@@ -736,6 +709,10 @@ int main(void)
 
 /******************** FUNCTION DEFINITIONS ********************/
 bool System_Init(void) {
+
+  IWDG_Init();
+  IWDG->KR = 0xAAAA; // Kick the dog
+
   /* System initialization */
   SysClockConfig(); // Increase Clock Speed
   Timebase_Init();  // Systick timebase init
@@ -922,6 +899,12 @@ bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length) {
   return true;
 }
 
+void game_update(void) {
+  draw_ribbon();
+
+  IWDG->KR = 0xAAAA; // Kick the dog
+}
+
 /******************** INTERRUPT EVENT HANDLERS ********************/
 
 void EXTI9_5_IRQHandler(void) {
@@ -944,4 +927,27 @@ void EXTI9_5_IRQHandler(void) {
     update_encoder();
     encoder_position += get_encoder_step();
   }
+}
+
+/******************** WATCHDOG ********************/
+
+void IWDG_Init(void) {
+  /* Initialization sequence for independent watchdog
+  *
+  * 3 second timeout:
+  * PSC -> /32
+  * RL -> 3000
+  * */
+
+  // Unlock PR & RLR
+  IWDG->KR = 0x5555;
+
+  // Set PR to /32 (1ms period)
+  IWDG->PR = 0x3;
+
+  // Set RLR to 3000ms
+  IWDG->RLR = 3000 - 1;
+
+  // Start Watchdog
+  IWDG->KR = 0xCCCC;
 }
