@@ -1,5 +1,11 @@
 #include "menu.h"
 
+#include <stdio.h>
+#include <string.h>
+
+#include "ILI9341.h"
+#include "ds3231.h"
+
 const char *const home_menu_options[3] = {
   "Easy",
   "Medium",

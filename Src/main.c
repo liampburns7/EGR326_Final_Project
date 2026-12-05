@@ -11,27 +11,25 @@
 
 /******************** INCLUDES ********************/
 
-#include "stm32f446xx.h"
-#include "USART.h"
-#include "spi.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
 #include "I2C.h"
 #include "ILI9341.h"
 #include "MAX7219.h"
-#include "ds3231.h"
-#include "rotary_encoder.h"
 #include "RccConfig.h"
-#include "led.h"
-#include "keypad.h"
-#include "stepper.h"
-#include "systick.h"
 #include "button.h"
+#include "ds3231.h"
+#include "keypad.h"
+#include "led.h"
+#include "stepper.h"
 #include "menu.h"
+#include "rotary_encoder.h"
+#include "stm32f446xx.h"
+#include "systick.h"
 #include "ultrasonic.h"
-
-// Standard Libraries
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
 
 /******************** DEFINES ********************/
 

@@ -1,15 +1,9 @@
 #ifndef MENU_H
 #define MENU_H
 
-#include "stm32f446xx.h"
-#include "ILI9341.h"
-#include "ds3231.h"
-#include "bitmap_typedefs.h"
-#include <stddef.h>
-#include <stdio.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 
 #define MENU_WIDTH  320
 #define MENU_HEIGHT 240
