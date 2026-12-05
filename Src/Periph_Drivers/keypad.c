@@ -89,7 +89,7 @@ uint8_t Scan_Keypad_NB(void)
     port->MODER |=  (0x1U << (pin * 2));
 
     // Allow GPIO signals to settle
-    systick_delayMS(1);
+    systick_delayMS(10);
 
     // Check each row
     for (uint8_t row = 0; row < 4; row++) {

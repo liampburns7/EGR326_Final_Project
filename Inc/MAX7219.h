@@ -27,8 +27,8 @@
 #define MAX_CS       6U     // example 12U for pin 12
 
 // Macros to control the CS pin
-#define SET_MAX_CS  MAX_CS_PORT->BSRR |= 1U << MAX_CS
-#define RESET_MAX_CS  MAX_CS_PORT->BSRR |= 1U << (MAX_CS + 16)
+#define SET_MAX_CS   (MAX_CS_PORT->BSRR = (1U << (MAX_CS + 16U)))
+#define RESET_MAX_CS (MAX_CS_PORT->BSRR = (1U << MAX_CS))
 
 // Driver functions
 void MAX7219_Init(void);

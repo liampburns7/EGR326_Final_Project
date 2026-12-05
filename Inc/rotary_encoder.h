@@ -4,8 +4,8 @@
 #include "stm32f446xx.h"
 
 #define ENCODER_GPIO_PORT GPIOC
-#define ENCODER_PIN_A 8
-#define ENCODER_PIN_B 9
+#define ENCODER_PIN_A 7
+#define ENCODER_PIN_B 8
 
 void init_encoder(void);
 void update_encoder(void);

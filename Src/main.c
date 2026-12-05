@@ -273,11 +273,32 @@ int main(void)
 
               draw_instructions("Stage 1", "Sequence Displayed. Pressthe hint button to replayor continue when you're  ready to enter the code.", "Continue");
 
+              //NOTE: This portion of the code was edited because the program kept skipping past getting the user input
+              bool hint_pressed = false;
+              bool encoder_pressed = false;
+
+              while (!(hint_pressed = Button_WasPressed(&hint_button)) && !(encoder_pressed = Button_WasPressed(&encoder_button))) {
+                draw_ribbon();
+                Button_Update(&hint_button, millis());
+                Button_Update(&encoder_button, millis());
+              }
+
+              if (hint_pressed) {
+                break; // Replay sequence
+              }
+
+              if (encoder_pressed) {
+                stage1_state = STAGE1_STATE_GET_INPUT;
+              }
+              
+              //First version potion begin
+              /*
               while (!Button_WasPressed(&hint_button) && !Button_WasPressed(&encoder_button)) {
                 draw_ribbon();
                 Button_Update(&hint_button, millis());
                 Button_Update(&encoder_button, millis());
               }
+                
 
               if (Button_WasPressed(&hint_button)) {
                 break; // Replay sequence
@@ -286,7 +307,7 @@ int main(void)
               if (Button_WasPressed(&encoder_button)) {
                 stage1_state = STAGE1_STATE_GET_INPUT;
               }
-
+              */
               break;
 
             case STAGE1_STATE_GET_INPUT:
@@ -718,20 +739,79 @@ bool System_Home(void) {
 }
 
 void display_sequence(uint8_t *sequence, uint8_t length, uint16_t display_time_ms) {
+  MAX7219_Clear();
+
+  for(uint8_t i=0; i < length; ++i){
+    MAX7219_SetDigit(7-i, sequence[i], false);
+  }
+
+  systick_delayMS(display_time_ms);
   /* Display a sequence of digits on the 7-segment display */
   
+  MAX7219_Clear();
   // Implement logic to display the sequence of digits on the 7 segment display for the specified time
-  __NOP(); // Placeholder for sequence display logic
+
+  return;
 }
 
 void get_user_sequence(uint8_t *user_sequence, uint8_t length) {
+  uint8_t index = 0;
+  uint8_t key;
+  bool cursor_on = true;
+  uint32_t last_blink = millis();
+
+  // Check whether the sequencu fits on the display
+  if (user_sequence == NULL || length == 0 || length > 8) {
+      return;
+  }
+
+  // Clear display and turn on first cursor
+  MAX7219_Clear();
+  MAX7219_SetSegments(7, 0x08);
+
+  // Continue until all digits have been entered
+  while (index < length) {
+
+      uint32_t now = millis();
+
+      // Toggle cursor every 500 ms
+      if ((uint32_t)(now - last_blink) >= 500) {
+
+          last_blink = now;
+          cursor_on = !cursor_on;
+
+          MAX7219_SetSegments(7 - index, cursor_on ? 0x08 : 0x00);
+      }
+
+      // Poll keypad
+      key = Read_Digit(false, false);
+
+      if (key != KEY_NONE && key <= 9) {
+
+          // Store entered digit
+          user_sequence[index] = key;
+          
+
+          // Replace cursor with entered number
+          MAX7219_SetDigit(7 - index, key, false);
+
+          index++;
+
+          // Illuminate next cursor
+          if (index < length) {
+
+              cursor_on = true;
+              last_blink = millis();
+
+              MAX7219_SetSegments(7 - index, 0x08);
+          }
+      }
+  }
   /* Get user input sequence from keypad */
   
   // Implement logic to read user input from the keypad and store it in user_sequence
   // This function should echo the user input on the 7-segment display as they enter it
   // Blink the bottom 2 segments of the current digit on the 7-segment display to indicate that the user can enter a digit
-
-  __NOP(); // Placeholder for user input logic
 }
 
 void get_stage2_input(uint8_t *user_input, uint8_t length) {
