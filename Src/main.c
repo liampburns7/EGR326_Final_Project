@@ -26,6 +26,7 @@
 #include "systick.h"
 #include "button.h"
 #include "menu.h"
+#include "ultrasonic.h"
 
 // Standard Libraries
 #include <stdbool.h>
@@ -82,6 +83,7 @@ typedef enum {
 } SystemDifficulty_t;
 
 Button_t pause_button, hint_button, encoder_button;
+LED_t red_led, green_led;
 
 /******************** FUNCTION PROTOTYPES ********************/
 bool System_Init(void);
@@ -91,6 +93,7 @@ void display_sequence(uint8_t *sequence, uint8_t length, uint16_t display_time_m
 void get_user_sequence(uint8_t *input_buffer, uint8_t length);
 void get_stage2_input(uint8_t *user_input, uint8_t length);
 void calibrate_user_distance(void);
+static void draw_strike_count(uint8_t strikes, uint8_t limit);
 bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length);
 
 /******************** MAIN ********************/
@@ -495,9 +498,10 @@ int main(void)
       case SYSTEM_STATE_STAGE_3:
         // Perform stage 3 operations
 
-        Stage3State_t stage3_state = STAGE3_STATE_INSTRUCTIONS;
-        uint8_t num_strikes;
-        uint16_t current_distance, distance_tolerance;
+        Stage3State_t stage3_state = STAGE3_STATE_CALIBRATE;
+        uint8_t allowed_strikes, num_strikes = 0;
+        float stop_distance, distance_tolerance;
+        bool user_success = false;
 
         // Display instructions for Stage 3
         // Spacing may look odd. Adjustments made for readability on TFT.
@@ -508,7 +512,27 @@ int main(void)
           "Once your hand is in the right spot, a countdown will play and the game will begin."
         };
 
-        while(!entry_match && system_state != SYSTEM_STATE_FAULT) {
+        switch(system_difficulty) {
+          case SYSTEM_DIFFICULTY_EASY:
+            distance_tolerance = 15;
+            allowed_strikes = 3;
+            break;
+
+          case SYSTEM_DIFFICULTY_MEDIUM:
+            distance_tolerance = 12;
+            allowed_strikes = 2;
+            break;
+
+          case SYSTEM_DIFFICULTY_HARD:
+            distance_tolerance = 10;
+            allowed_strikes = 1;
+            break;
+
+          default:
+            system_state = SYSTEM_STATE_FAULT;
+        }
+
+        while(system_state != SYSTEM_STATE_FAULT && !user_success) {
           switch (stage3_state) {
             case STAGE3_STATE_INSTRUCTIONS:
               for (uint8_t i = 0; i < sizeof(instructions_stage3) / sizeof(instructions_stage3[0]); i++) {
@@ -537,7 +561,7 @@ int main(void)
               delayMS(1000);
 
               
-              stage2_state = STAGE3_STATE_CALIBRATE;
+              stage3_state = STAGE3_STATE_CALIBRATE;
               break;
 
             case STAGE3_STATE_CALIBRATE:
@@ -545,44 +569,129 @@ int main(void)
               clear_menu_area();
 
               calibrate_user_distance();
+              clear_menu_area();
+              draw_strike_count(num_strikes, allowed_strikes);
 
-              stage2_state = STAGE2_STATE_GET_INPUT;
+              stage3_state = STAGE3_STATE_RED_LIGHT;
               break;
 
             case STAGE3_STATE_RED_LIGHT:
+              Ultrasonic_Update();
+              stop_distance = Ultrasonic_GetDistance();
+
+              LED_set(&red_led, LED_ON);
+              LED_set(&green_led, LED_OFF);
+
+              draw_selection(" RED LIGHT ", 4, 160, 120, 5, 5, BLACK, RED, CENTER);
+              uint32_t red_start_ms = millis();
+              uint16_t red_light_ms = 0;
+              bool outside_tolerance = false;
+
+              switch(system_difficulty) {
+                case SYSTEM_DIFFICULTY_EASY:
+                  red_light_ms = 2000 + rand() % 1001;
+                  break;
+
+                case SYSTEM_DIFFICULTY_MEDIUM:
+                  red_light_ms = 2000 + rand() % 2001;
+                  break;
+
+                case SYSTEM_DIFFICULTY_HARD:
+                  red_light_ms = 3000 + rand() % 2001;
+                  break;
+
+                default:
+                  system_state = SYSTEM_STATE_FAULT;
+              }
+
+              while (millis() - red_start_ms < red_light_ms) {
+                Ultrasonic_Update();
+                float delta = Ultrasonic_GetDistance() - stop_distance;
+                bool moved = delta > distance_tolerance || delta < -distance_tolerance;
+                if (!moved) {
+                  outside_tolerance = false;
+                } else if (!outside_tolerance) {
+                  outside_tolerance = true;
+                  num_strikes++;
+                  draw_strike_count(num_strikes, allowed_strikes);
+                  
+                  for (uint8_t i = 0; i < 3; i++) {
+                    LED_set(&red_led, LED_OFF);
+                    systick_delayMS(100);
+                    LED_set(&red_led, LED_ON);
+                    systick_delayMS(100);
+                  }
+                }
+
+                if (num_strikes >= allowed_strikes) {
+                  Fill_Rect(0, 30, 320, 210, RED);
+                  draw_selection("Game Over", 4, 160, 120, 2, 2, WHITE, RED, CENTER);
+                  draw_selection("Try Again", 3, 160, 160, 2, 2, WHITE, RED, CENTER);
+                  systick_delayMS(3000);
+                  break;
+                }
+              }
+
+              if (num_strikes >= allowed_strikes) {
+                stage3_state = STAGE3_STATE_CALIBRATE;
+                num_strikes = 0;
+              } else {
+                stage3_state = STAGE3_STATE_GREEN_LIGHT;
+              }
 
               break;
 
             case STAGE3_STATE_GREEN_LIGHT:
+              LED_set(&green_led, LED_ON);
+              LED_set(&red_led, LED_OFF);
+              draw_selection("GREEN LIGHT", 4, 160, 120, 5, 5, BLACK, GREEN, CENTER);
+              
+              uint32_t green_start_ms = millis();
+              uint16_t green_light_ms = 0;
 
+              switch(system_difficulty) {
+                case SYSTEM_DIFFICULTY_EASY:
+                  green_light_ms = 3000 + rand() % 2001;
+                  break;
+
+                case SYSTEM_DIFFICULTY_MEDIUM:
+                  green_light_ms = 2000 + rand() % 2001;
+                  break;
+
+                case SYSTEM_DIFFICULTY_HARD:
+                  green_light_ms = 1500 + rand() % 1501;
+                  break;
+
+                default:
+                  system_state = SYSTEM_STATE_FAULT;
+              }
+
+              while (millis() - green_start_ms < green_light_ms) {
+                Ultrasonic_Update();
+                current_position = Ultrasonic_GetDistance();
+
+                if (current_position <= 10) {
+                  Fill_Rect(0, 30, 320, 210, RED);
+                  draw_selection("You Win!", 4, 160, 120, 2, 2, WHITE, RED, CENTER);
+                  draw_selection("Congratulations!", 3, 160, 160, 2, 2, WHITE, RED, CENTER);
+                  systick_delayMS(3000);
+
+                  user_success = true;
+                  break;
+                } else {
+                  stage3_state = STAGE3_STATE_RED_LIGHT;
+                }
+              }
               break;
 
-            case STAGE3_STATE_SUCCESS:
-
-              break;
-            
             default:
               system_state = SYSTEM_STATE_FAULT;
               break;
           }
         }
 
-
-
-
         system_state = SYSTEM_STATE_UNLOCKING; // Transition to next stage after completion
 
-        // Display initial instructions on LCD
-          // Show live distance feedback in color, progress bar?
-          // LEDs will "breathe" blue when not in range, green when in correct zone
-        
-        // Once user is within the correct distance, begin red light green light
-          // Show status with LEDs and LCD
-
-        // Alternative idea: distance guessing game
-        // Tolerance tightens per difficulty, feedback period shortens based on difficulty
-        // LCD prints distance to hit, counts down, and green light allows user to move
-        
         break;
 
       case SYSTEM_STATE_UNLOCKING:
@@ -630,10 +739,8 @@ int main(void)
 /******************** FUNCTION DEFINITIONS ********************/
 bool System_Init(void) {
   /* System initialization */
-  Timebase_Init();
-
-  // Increase Clock Speed
-  SysClockConfig();
+  SysClockConfig(); // Increase Clock Speed
+  Timebase_Init();  // Systick timebase init
 
   // DISPLAY INIT
   Display_Init();
@@ -649,11 +756,17 @@ bool System_Init(void) {
   // I2C INIT
   I2C1_init();
 
-  // Rotary Encoder
+  // ROTARY ENCODER INIT
   init_encoder();
 
-  
+  // ULTRASONIC INIT
+  Ultrasonic_Init();
 
+  // LEDS INIT (Change red to GPIOC14, green to GPIOC15 for project implementation)
+  LED_init(&red_led, GPIOC, 12, NULL);
+  LED_init(&green_led, GPIOC, 13, NULL);
+  
+  // Set up buttons
   Button_Init(&pause_button, GPIOA, 0, true, BUTTON_DEBOUNCE_MS);
   Button_Init(&hint_button, GPIOA, 1, true, BUTTON_DEBOUNCE_MS);
   Button_Init(&encoder_button, GPIOC, 7, true, BUTTON_DEBOUNCE_MS);
@@ -715,8 +828,88 @@ void get_stage2_input(uint8_t *user_input, uint8_t length) {
   __NOP(); // Placeholder for stage 2 user input logic
 }
 
+static void draw_strike_count(uint8_t strikes, uint8_t limit) {
+  char text[20];
+  snprintf(text, sizeof(text), "Strikes: %u/%u", (unsigned)strikes, (unsigned)limit);
+  DrawStringS(10, MENU_HEIGHT - 22, text, BLACK, WHITE, 2);
+}
+
 void calibrate_user_distance(void) {
-  
+  clear_menu_area();
+
+  uint8_t last_state = 0;
+  uint8_t state;
+  char countdown_str[10];
+
+  while (1) {
+    Ultrasonic_Update();
+
+    float distance = Ultrasonic_GetDistance();
+
+    // Determine current distance state
+    if (distance > 85) {
+      state = 1;
+    } else if (distance < 65) {
+      state = 2;
+    } else {
+      state = 3;
+    }
+
+    // Only redraw when state changes
+    if (state != last_state) {
+
+      last_state = state;
+
+      if (state == 1) {
+        draw_selection("Move Closer", 4, 160, 120,
+                       5, 5, BLACK, RED, CENTER);
+
+      } else if (state == 2) {
+        draw_selection(" Move Away ", 4, 160, 120,
+                       5, 5, BLACK, RED, CENTER);
+
+      } else if (state == 3) {
+        draw_selection("Stay there!", 4, 160, 120,
+                       5, 5, BLACK, GREEN, CENTER);
+
+        uint8_t countdown = 3;
+
+        while (countdown > 0) {
+          sprintf(countdown_str, "%d...", countdown);
+
+          draw_selection(countdown_str, 4, 120, 210,
+                         5, 5, BLACK, WHITE, CENTER);
+
+          uint32_t start_ms = millis();
+
+          // Interruptible one-second delay
+          while (millis() - start_ms < 1000U) {
+            Ultrasonic_Update();
+            distance = Ultrasonic_GetDistance();
+
+            if (distance < 65 || distance > 85) {
+              break;
+            }
+          }
+
+          if (distance < 65 || distance > 85) {
+            break;
+          }
+
+          countdown--;
+        }
+
+        // Calibration successful
+        if (countdown == 0) {
+          return;
+        }
+
+        // Calibration cancelled
+        clear_menu_area();
+        last_state = 0;
+      }
+    }
+  }
 }
 
 bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length) {

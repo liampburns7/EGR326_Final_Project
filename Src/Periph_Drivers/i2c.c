@@ -17,9 +17,9 @@ void I2C1_init(void)
     I2C1->CR1 = 0x8000;             // SW Reset I2C1
     I2C1->CR1 &= ~0x8000;           // Out of reset
 
-    I2C1->CR2 = 0x0010;             // Periph Clock @ 16MHz
-    I2C1->CCR = 80;                 // Standard Mode, 100kHz
-    I2C1->TRISE = 17;               // Max trise
+    I2C1->CR2 = 0x000F;             // Periph Clock @ 15MHz
+    I2C1->CCR = 75;                 // Standard Mode, 100kHz
+    I2C1->TRISE = 16;               // Max trise
 
     I2C1->CR1 |= 0x0001;            // Enable I2C1
 }
