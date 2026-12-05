@@ -14,14 +14,16 @@
 #define LEFT   1
 #define RIGHT  2
 
+void update_ribbon(uint16_t *game_time_s, bool game_paused);
+void update_menu(uint8_t selection, const char *const menu_options[]);
+
 void draw_ribbon(void);
 
 void clear_menu_area(void);
 
 void draw_multiline(uint16_t x, uint16_t y, const char *instructions);
 
-void draw_menu(const char *title, const char *const menu_options[],
-               uint8_t num_options, uint8_t selection);
+void draw_menu(const char *title, const char *const menu_options[]);
 
 void draw_instructions(const char *title, const char *instructions, 
                     const char *button_text);
