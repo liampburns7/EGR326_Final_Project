@@ -10,16 +10,16 @@
 #define STEPPER_CCW -1
 
 #define IN1_PORT GPIOB
-#define IN1_PIN  0U
+#define IN1_PIN  12U
 
 #define IN2_PORT GPIOB
-#define IN2_PIN  1U
+#define IN2_PIN  13U
 
 #define IN3_PORT GPIOB
-#define IN3_PIN  2U
+#define IN3_PIN  14U
 
 #define IN4_PORT GPIOB
-#define IN4_PIN  3U
+#define IN4_PIN  15U
 
 #define STEPPER_HZ 1000 // Default frequency for stepper motor control
 
@@ -39,5 +39,11 @@ void Stepper_Start(bool fullstep);
 void Stepper_Stop(void);
 
 void Stepper_Release(void);
+
+void Stepper_SetHome(void);
+
+int32_t Stepper_GetPosition(void);
+
+void Stepper_SetPosition(int32_t position);
 
 #endif

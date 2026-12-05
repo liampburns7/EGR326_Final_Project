@@ -20,6 +20,7 @@ static volatile uint32_t steps_remaining = 0;
 static volatile int8_t move_direction = STEPPER_CW;
 static volatile bool move_fullstep = false;
 static volatile bool continuous_mode = false;
+static volatile int32_t stepper_position = 0;
 
 void Stepper_Init(void) {
     RCC->AHB1ENR |= 1 | 2 | 4 | 8;
@@ -59,8 +60,10 @@ void Stepper_Write(uint8_t pattern) {
 void Stepper_Step(int8_t direction, bool fullstep) {
     if (direction == STEPPER_CW) {
         current_phase = (current_phase + 1) % 4;
+        stepper_position++;
     } else if (direction == STEPPER_CCW) {
         current_phase = (current_phase + 3) % 4; // equivalent to (current_phase - 1 + 4) % 4
+        stepper_position--;
     } else {
         // Invalid direction, do nothing
         return;
@@ -162,4 +165,21 @@ void TIM2_IRQHandler(void)
             Stepper_Release(); // De-energize coils when done
         }
     }
+}
+
+
+//Added by Matt to track stepper position
+void Stepper_SetHome(void)
+{
+    stepper_position = 0;
+}
+
+int32_t Stepper_GetPosition(void)
+{
+    return stepper_position;
+}
+
+void Stepper_SetPosition(int32_t position)
+{
+    stepper_position = position;
 }

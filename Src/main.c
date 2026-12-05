@@ -38,6 +38,11 @@
 
 #define STAGE1_NUM_DIGITS 4
 
+#define LID_CLOSED (!(GPIOA->IDR & (1U << 10)))
+#define LOCKED_DETECTED (!(GPIOA->IDR & (1U << 11)))
+#define UNLOCKED_DETECTED (!(GPIOA->IDR & (1U << 12)))
+
+
 /******************** GLOBAL VARIABLES ********************/
 
 // State machine states
@@ -173,7 +178,7 @@ int main(void)
               break;
           }
 
-          system_state = SYSTEM_STATE_STAGE_3; // Move to the first stage after selection
+          system_state = SYSTEM_STATE_STAGE_1; // Move to the first stage after selection
         }
 
         
@@ -637,7 +642,7 @@ bool System_Init(void) {
 
   // DISPLAY INIT
   Display_Init();
-  Rotate_Display(3); // Landscape Inverted
+  Rotate_Display(1); // Landscape Inverted
 
   // 7 SEGMENT INIT
   MAX7219_Init();
@@ -652,11 +657,18 @@ bool System_Init(void) {
   // Rotary Encoder
   init_encoder();
 
-  
+  // Stepper Motor
+  Stepper_Init();
 
   Button_Init(&pause_button, GPIOA, 0, true, BUTTON_DEBOUNCE_MS);
   Button_Init(&hint_button, GPIOA, 1, true, BUTTON_DEBOUNCE_MS);
-  Button_Init(&encoder_button, GPIOC, 7, true, BUTTON_DEBOUNCE_MS);
+  Button_Init(&encoder_button, GPIOC, 9, true, BUTTON_DEBOUNCE_MS);
+
+  // Hall Effect Sensors
+  RCC->AHB1ENR |= (1U << 0);
+  GPIOA->MODER &= ~0x03F00000;  //PA10-12 to input
+  GPIOA->PUPDR &= ~0x03F00000;  //Clear bits
+  GPIOA->PUPDR |= 0x01500000;   //PA10-12 Pull-ups on
 
   // Seed random based on current RTC seconds. Should be random enough.
   // Replace with a static integer for repeatability
@@ -666,6 +678,33 @@ bool System_Init(void) {
 }
 
 bool System_Home(void) {
+  //Wait while the lid is still open
+  //while(!(LID_CLOSED));
+
+  // Rotate toward locked position
+  for(uint32_t i = 0; i < 1500; i++)
+  {
+    /*
+    // Check that lid is still closed
+    if(!LID_CLOSED)
+    {
+      Stepper_Release();
+      return false;
+    }
+      */
+
+    // Check if home position has been reached
+    if(LOCKED_DETECTED)
+    {
+      Stepper_Release();
+      Stepper_SetHome();
+      return true;
+    }
+
+    Stepper_Step(STEPPER_CW, true);
+    delayMS(10);
+  }
+  Stepper_Release();
   /* System homing */
   // Matt, you can write the stepper code for this part. It should home the stepper motor and return true if successful, false if not.
 
@@ -675,7 +714,7 @@ bool System_Home(void) {
 
   // Feel free to create a helper function for the homing process in the stepper driver file if needed.
 
-  return true; // Placeholder return value, replace with actual homing logic
+  return false;
 }
 
 void display_sequence(uint8_t *sequence, uint8_t length, uint16_t display_time_ms) {
