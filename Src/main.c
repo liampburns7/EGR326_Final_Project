@@ -722,7 +722,7 @@ bool System_Home(void) {
       return true;
     }
 
-    Stepper_Step(STEPPER_CW, true);
+    Stepper_Step(STEPPER_CW, false);
     delayMS(10);
   }
   Stepper_Release();
@@ -791,7 +791,6 @@ void get_user_sequence(uint8_t *user_sequence, uint8_t length) {
           // Store entered digit
           user_sequence[index] = key;
           
-
           // Replace cursor with entered number
           MAX7219_SetDigit(7 - index, key, false);
 
@@ -807,14 +806,24 @@ void get_user_sequence(uint8_t *user_sequence, uint8_t length) {
           }
       }
   }
+
+  //Small pause before clearing the display so that the last
+  //digit is visible on the screen.
+  delayMS(200);
+  MAX7219_Clear();
   /* Get user input sequence from keypad */
-  
   // Implement logic to read user input from the keypad and store it in user_sequence
   // This function should echo the user input on the 7-segment display as they enter it
   // Blink the bottom 2 segments of the current digit on the 7-segment display to indicate that the user can enter a digit
 }
 
 void get_stage2_input(uint8_t *user_input, uint8_t length) {
+  MAX7219_Clear();
+  bool cursor_on = true;
+  uint32_t last_blink = millis();
+  uint8_t current_num = 0;
+
+
   /* Get user input sequence for stage 2 using rotary encoder */
   
   // Implement logic to read user input from the rotary encoder and store it in user_sequence
@@ -825,13 +834,74 @@ void get_stage2_input(uint8_t *user_input, uint8_t length) {
     // Wait for user to select a digit using the rotary encoder
     // Use encoder_position to determine the selected digit
     // Use encoder_button to confirm the selection
+    int32_t selected_answer = 0;
+    int32_t previous_position = encoder_position;
 
+    // Determine which 7-seg positions to display the text
+    uint8_t tens_digit = 7 - (3 * i);
+    uint8_t ones_digit = 6 - (3 * i);
+
+    // Fill in digits with initial 00
+    MAX7219_SetDigit(tens_digit, 0, false);
+    MAX7219_SetDigit(ones_digit, 0, false);
+
+    cursor_on = true;
+    last_blink = millis();
     while (!Button_WasPressed(&encoder_button)) {
+      uint32_t now = millis();
+
+      //Calculate the change in encoder position
+      int32_t delta = encoder_position - previous_position;
+      previous_position = encoder_position;
+
+
+      // Toggle current number every 1000ms
+      if ((uint32_t)(now - last_blink) >= 1000) {
+          last_blink = now;
+          cursor_on = !cursor_on;
+
+          if(cursor_on){
+            MAX7219_SetDigit(tens_digit, selected_answer/10, false);
+            MAX7219_SetDigit(ones_digit, selected_answer % 10, false);
+          }
+          else{
+            MAX7219_SetSegments(tens_digit, 0x00);
+            MAX7219_SetSegments(ones_digit, 0x00);
+          }
+      }
+      
+      //Update selected answer if encoder rotation detected
+      if(delta != 0){
+        //Update the selected answer based on the delta
+        selected_answer += delta;
+
+        //Wrap around selected answer if out of range
+        if(selected_answer < 0){
+          selected_answer = 39 - 0;
+        }
+        else if(selected_answer > 39){
+          selected_answer = selected_answer - 39;
+        }
+
+        //Update the 7-segment display
+        MAX7219_SetDigit(tens_digit, selected_answer/10, false);
+        MAX7219_SetDigit(ones_digit, selected_answer % 10, false);
+      }
       draw_ribbon();
       Button_Update(&encoder_button, millis());
     }
+
+    // Store the users answer
+    user_input[i] = selected_answer;
+
+    // Ensure confirmed answer remains visible
+    MAX7219_SetDigit(tens_digit, selected_answer / 10, false);
+    MAX7219_SetDigit(ones_digit, selected_answer % 10, false);
   }
-  __NOP(); // Placeholder for stage 2 user input logic
+  //Small pause before clearing the display so that the last
+  //digit is visible on the screen.
+  delayMS(200);
+  MAX7219_Clear();
 }
 
 void calibrate_user_distance(void) {
@@ -864,10 +934,10 @@ void EXTI9_5_IRQHandler(void) {
   * This approach treats either rising edge simply as "Hey, the
   *   state changed. Go read both pins one time."
   */
-  if (EXTI->PR & ((1U << 8) | (1U << 9))) {
+  if (EXTI->PR & ((1U << 7) | (1U << 8))) {
 
     /* Clear both encoder pending flags */
-    EXTI->PR = (1U << 8) | (1U << 9);
+    EXTI->PR = (1U << 7) | (1U << 8);
 
     update_encoder();
     encoder_position += get_encoder_step();

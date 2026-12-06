@@ -11,8 +11,8 @@ void init_encoder(void) {
   * use with encoder.
   * 
   * Pinout:
-  * - PC8: Rotary Encoder A
-  * - PC9: Rotary Encoder B
+  * - PC7: Rotary Encoder A
+  * - PC8: Rotary Encoder B
   */
 
   RCC->AHB1ENR |= (1 << (
@@ -36,24 +36,27 @@ void init_encoder(void) {
   /* Enable SYSCFG clock */
   RCC->APB2ENR |= 0x4000;
 
-  /* Route EXTI8 and EXTI9 to GPIOC */
+//NOTE: EXTI block was modified to reflect schematic pinout of PC7 and PC8
+/* Route EXTI7 and EXTI8 to GPIOC */
 
-  // EXTI8 and EXTI9 are in EXTICR[2]
-  SYSCFG->EXTICR[2] &= ~(0xFU << 0);    // EXTI8
-  SYSCFG->EXTICR[2] |=  (0x2U << 0);
+// EXTI7 (PC7)
+SYSCFG->EXTICR[1] &= ~(0xFU << 12);
+SYSCFG->EXTICR[1] |=  (0x2U << 12);
 
-  SYSCFG->EXTICR[2] &= ~(0xFU << 4);    // EXTI9
-  SYSCFG->EXTICR[2] |=  (0x2U << 4);
+// EXTI8 (PC8)
+SYSCFG->EXTICR[2] &= ~(0xFU << 0);
+SYSCFG->EXTICR[2] |=  (0x2U << 0);
 
-  /* Unmask EXTI8 and EXTI9 */
-  EXTI->IMR |= (1U << 8) | (1U << 9);
+/* Unmask EXTI7 and EXTI8 */
+EXTI->IMR |= (1U << 7) | (1U << 8);
 
-  /* PC8, PC9 dual edge trigger */
-  EXTI->RTSR |= (1U << 8) | (1U << 9);
-  EXTI->FTSR |= (1U << 8) | (1U << 9);
+/* Enable rising and falling edge detection */
+EXTI->RTSR |= (1U << 7) | (1U << 8);
+EXTI->FTSR |= (1U << 7) | (1U << 8);
 
-  /* Clear pending flags */
-  EXTI->PR = (1U << 8) | (1U << 9);
+/* Clear pending flags */
+EXTI->PR = (1U << 7) | (1U << 8);
+
 
   /* Enable shared EXTI5-9 interrupt in NVIC */
   NVIC_EnableIRQ(EXTI9_5_IRQn);
