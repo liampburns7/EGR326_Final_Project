@@ -712,7 +712,7 @@ bool System_Home(void) {
       Stepper_Release();
       return false;
     }
-      */
+    */
 
     // Check if home position has been reached
     if(LOCKED_DETECTED)
@@ -762,7 +762,7 @@ void get_user_sequence(uint8_t *user_sequence, uint8_t length) {
 
   // Check whether the sequencu fits on the display
   if (user_sequence == NULL || length == 0 || length > 8) {
-      return;
+    return;
   }
 
   // Clear display and turn on first cursor
@@ -772,39 +772,39 @@ void get_user_sequence(uint8_t *user_sequence, uint8_t length) {
   // Continue until all digits have been entered
   while (index < length) {
 
-      uint32_t now = millis();
+    uint32_t now = millis();
 
-      // Toggle cursor every 500 ms
-      if ((uint32_t)(now - last_blink) >= 500) {
+    // Toggle cursor every 500 ms
+    if ((uint32_t)(now - last_blink) >= 500) {
 
-          last_blink = now;
-          cursor_on = !cursor_on;
+      last_blink = now;
+      cursor_on = !cursor_on;
 
-          MAX7219_SetSegments(7 - index, cursor_on ? 0x08 : 0x00);
+      MAX7219_SetSegments(7 - index, cursor_on ? 0x08 : 0x00);
+    }
+
+    // Poll keypad
+    key = Read_Digit(false, false);
+
+    if (key != KEY_NONE && key <= 9) {
+
+      // Store entered digit
+      user_sequence[index] = key;
+      
+      // Replace cursor with entered number
+      MAX7219_SetDigit(7 - index, key, false);
+
+      index++;
+
+      // Illuminate next cursor
+      if (index < length) {
+
+        cursor_on = true;
+        last_blink = millis();
+
+        MAX7219_SetSegments(7 - index, 0x08);
       }
-
-      // Poll keypad
-      key = Read_Digit(false, false);
-
-      if (key != KEY_NONE && key <= 9) {
-
-          // Store entered digit
-          user_sequence[index] = key;
-          
-          // Replace cursor with entered number
-          MAX7219_SetDigit(7 - index, key, false);
-
-          index++;
-
-          // Illuminate next cursor
-          if (index < length) {
-
-              cursor_on = true;
-              last_blink = millis();
-
-              MAX7219_SetSegments(7 - index, 0x08);
-          }
-      }
+    }
   }
 
   //Small pause before clearing the display so that the last
@@ -857,17 +857,16 @@ void get_stage2_input(uint8_t *user_input, uint8_t length) {
 
       // Toggle current number every 1000ms
       if ((uint32_t)(now - last_blink) >= 1000) {
-          last_blink = now;
-          cursor_on = !cursor_on;
+        last_blink = now;
+        cursor_on = !cursor_on;
 
-          if(cursor_on){
-            MAX7219_SetDigit(tens_digit, selected_answer/10, false);
-            MAX7219_SetDigit(ones_digit, selected_answer % 10, false);
-          }
-          else{
-            MAX7219_SetSegments(tens_digit, 0x00);
-            MAX7219_SetSegments(ones_digit, 0x00);
-          }
+        if(cursor_on){
+          MAX7219_SetDigit(tens_digit, selected_answer/10, false);
+          MAX7219_SetDigit(ones_digit, selected_answer % 10, false);
+        } else {
+          MAX7219_SetSegments(tens_digit, 0x00);
+          MAX7219_SetSegments(ones_digit, 0x00);
+        }
       }
       
       //Update selected answer if encoder rotation detected
@@ -887,6 +886,7 @@ void get_stage2_input(uint8_t *user_input, uint8_t length) {
         MAX7219_SetDigit(tens_digit, selected_answer/10, false);
         MAX7219_SetDigit(ones_digit, selected_answer % 10, false);
       }
+
       draw_ribbon();
       Button_Update(&encoder_button, millis());
     }
@@ -900,7 +900,7 @@ void get_stage2_input(uint8_t *user_input, uint8_t length) {
   }
   //Small pause before clearing the display so that the last
   //digit is visible on the screen.
-  delayMS(200);
+  systick_delayMS(200);
   MAX7219_Clear();
 }
 
