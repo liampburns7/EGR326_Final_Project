@@ -6,6 +6,9 @@
 #ifndef DS3231_H
 #define DS3231_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #define SADDR 0x68U
 #define YEAR_REG 0x06U
 #define MON_REG 0x05U
@@ -15,10 +18,6 @@
 #define SEC_REG 0x00
 #define TPH_REG 0x11
 #define TPL_REG 0x12
-
-#include <stdbool.h>
-#include "stm32f446xx.h"
-#include "I2C.h"
 
 typedef struct {
     uint8_t seconds;

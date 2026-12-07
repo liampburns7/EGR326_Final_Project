@@ -1,5 +1,8 @@
 #include "ds3231.h"
+
 #include <stddef.h>
+
+#include "I2C.h"
 
 #define EEPROM_ADDRESS 0x57U
 #define EEPROM_PAGE_SIZE 32U

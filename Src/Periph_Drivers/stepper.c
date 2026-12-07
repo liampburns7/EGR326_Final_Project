@@ -38,16 +38,16 @@ void Stepper_Init(void) {
     IN4_PORT->MODER |= (1U << (IN4_PIN * 2));
 
     /* Initialize timer for nonblocking functionality */
-    RCC->APB1ENR |= 1; // Enable TIM2 clock
-    TIM2->CR1 = 0;
-    TIM2->PSC = 16000 - 1; // 1KHz timer frequency (assuming 16 MHz clock)
-    TIM2->ARR = 10 - 1; // Auto-reload value for 10ms
-    TIM2->CNT = 0; // Reset counter
+    RCC->APB1ENR |= 0x20U; // Enable TIM7 clock
+    TIM7->CR1 = 0;
+    TIM7->PSC = 16000 - 1; // 1KHz timer frequency (assuming 16 MHz clock)
+    TIM7->ARR = 10 - 1; // Auto-reload value for 10ms
+    TIM7->CNT = 0; // Reset counter
 
-    TIM2->SR = 0;  // Clear pending flags
-    TIM2->DIER |= 1;
+    TIM7->SR = 0;  // Clear pending flags
+    TIM7->DIER |= 1;
 
-    NVIC_EnableIRQ(TIM2_IRQn);
+    NVIC_EnableIRQ(TIM7_IRQn);
 }
 
 void Stepper_Write(uint8_t pattern) {
@@ -79,8 +79,8 @@ void Stepper_Move(int32_t steps, bool fullstep)
         return;
 
     // Temporarily disable timer interrupt
-    NVIC_DisableIRQ(TIM2_IRQn);
-    TIM2->CR1 &= ~(1); // Disable TIM2
+    NVIC_DisableIRQ(TIM7_IRQn);
+    TIM7->CR1 &= ~(1); // Disable TIM7
 
     // Configure movement (typecasting steps prevents edge case overflow)
     move_direction = (steps > 0) ? STEPPER_CW : STEPPER_CCW;
@@ -90,13 +90,13 @@ void Stepper_Move(int32_t steps, bool fullstep)
     continuous_mode = false;
 
     // Reset timer
-    TIM2->CNT = 0;
-    TIM2->SR = 0;
-    NVIC_ClearPendingIRQ(TIM2_IRQn);
+    TIM7->CNT = 0;
+    TIM7->SR = 0;
+    NVIC_ClearPendingIRQ(TIM7_IRQn);
 
     // Start movement
-    NVIC_EnableIRQ(TIM2_IRQn);
-    TIM2->CR1 |= TIM_CR1_CEN;
+    NVIC_EnableIRQ(TIM7_IRQn);
+    TIM7->CR1 |= TIM_CR1_CEN;
 }
 
 void Stepper_SetSpeed(uint16_t delay_ms)
@@ -104,23 +104,27 @@ void Stepper_SetSpeed(uint16_t delay_ms)
     if (delay_ms == 0 || delay_ms > 6553)
         return;
 
-    TIM2->ARR = delay_ms - 1U;
-    TIM2->CNT = 0;
+    TIM7->ARR = delay_ms - 1U;
+    TIM7->CNT = 0;
 }
 
 void Stepper_Start(bool fullstep)
 {
-    TIM2->CNT = 0;
-    TIM2->SR = 0;
+    TIM7->CR1 &= ~TIM_CR1_CEN;
 
-    step_mode = fullstep; // Set the stepping mode
+    steps_remaining = 0;
+    continuous_mode = true;
+    step_mode = fullstep;
 
-    TIM2->CR1 |= 0x01; // Enable TIM2
+    TIM7->CNT = 0;
+    TIM7->SR = 0;
+
+    TIM7->CR1 |= TIM_CR1_CEN;
 }
 
 void Stepper_Stop(void)
 {
-    TIM2->CR1 &= ~1; // Disable TIM2
+    TIM7->CR1 &= ~1; // Disable TIM7
 
     Stepper_Release();
 }
@@ -134,12 +138,12 @@ void Stepper_Release(void) {
     Stepper_Write(0x00); // De-energize all coils
 }
 
-void TIM2_IRQHandler(void)
+void TIM7_IRQHandler(void)
 {
-    if (TIM2->SR & 1) {     // Check if update interrupt flag is set
+    if (TIM7->SR & 1) {     // Check if update interrupt flag is set
 
         // Clear update interrupt flag
-        TIM2->SR &= ~(1);
+        TIM7->SR &= ~(1);
 
         // Continuous rotation
         if (continuous_mode) {
@@ -157,7 +161,7 @@ void TIM2_IRQHandler(void)
 
             // Stop timer when movement completes
             if (steps_remaining == 0) {
-                TIM2->CR1 &= ~TIM_CR1_CEN;
+                TIM7->CR1 &= ~TIM_CR1_CEN;
             }
         }
 

@@ -1,5 +1,14 @@
 #include "menu.h"
 
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "ILI9341.h"
+#include "ds3231.h"
+#include "stm32f446xx.h"
+#include "systick.h"
+
 const char *const home_menu_options[3] = {
   "Easy",
   "Medium",
@@ -10,33 +19,62 @@ volatile bool menu_dirty = true;
 volatile bool ribbon_dirty = true;
 volatile uint8_t selected_option = 0;
 
-void draw_ribbon(void) {
-  static DateTime displayed_time;
-  DateTime current_time;
-  get_datetime(&current_time);
+void update_ribbon(uint16_t *game_time_s, bool game_paused) {
+  IWDG->KR = 0xAAAA; // Kick the dog
 
-  if (!ribbon_dirty &&
-      current_time.year == displayed_time.year &&
-      current_time.month == displayed_time.month &&
-      current_time.day == displayed_time.day &&
-      current_time.hours == displayed_time.hours &&
-      current_time.minutes == displayed_time.minutes) {
-    return;
+  static uint16_t last_millis;
+  char time_str[10];
+  
+  if (millis() >= last_millis + 1000) {
+    last_millis = millis();
+    uint8_t time_min = *game_time_s / 60;
+    uint8_t time_sec = *game_time_s % 60;
+
+    if (*game_time_s > 0U && !game_paused) {
+      (*game_time_s)--;
+    }
+
+    sprintf(time_str, "%02d:%02d", time_min, time_sec);
+
+    DrawStringS(140, 5, time_str, YELLOW, BLUE, DEFAULT_FONT_SIZE);
+
+    if (game_paused) {
+      DrawStringS(220, 5, "PAUSED", WHITE, BLUE, DEFAULT_FONT_SIZE);
+      
+    }
   }
+}
 
-  char date_str[20], time_str[20];
-  sprintf(date_str, "%02d/%02d/%02d", current_time.month, current_time.day, current_time.year);
-  sprintf(time_str, "%02d:%02d", current_time.hours, current_time.minutes);
+void update_menu(uint8_t selection, const char *const menu_options[]) {
+  IWDG->KR = 0xAAAA; // Kick the dog
 
+  if (!menu_dirty)
+    return;
+
+  for (uint8_t i = 0; i < 3; i++) {
+    uint16_t x = 30;
+    uint16_t y = 80 + (30 * i);
+    uint8_t str_size = DEFAULT_FONT_SIZE;
+
+    if (i == selection) {
+      draw_selection(menu_options[i], str_size, x, y + 10, 10, 5, WHITE, BLACK, LEFT);
+    } else {
+      draw_selection(menu_options[i], str_size, x, y + 10, 10, 5, BLACK, WHITE, LEFT);
+    }
+
+    menu_dirty = false;
+  }
+}
+
+void draw_ribbon(void) {
+  IWDG->KR = 0xAAAA; // Kick the dog
   Fill_Rect(0, 0, MENU_WIDTH, 30, BLUE);
-  DrawStringS(10, 5, date_str, WHITE, BLUE, DEFAULT_FONT_SIZE);
-  DrawStringS(240, 5, time_str, WHITE, BLUE, DEFAULT_FONT_SIZE);
-
-  displayed_time = current_time;
-  ribbon_dirty = false;
+  DrawStringS(140, 5, "--:--", YELLOW, BLUE, DEFAULT_FONT_SIZE);
+  DrawStringS(10, 5, "Time Left:", WHITE, BLUE, DEFAULT_FONT_SIZE);
 }
 
 void clear_menu_area(void) {
+  IWDG->KR = 0xAAAA; // Kick the dog
   Fill_Rect(0, 30, MENU_WIDTH, MENU_HEIGHT - 30, WHITE);
 }
 
@@ -51,30 +89,15 @@ void draw_multiline(uint16_t x, uint16_t y, const char *instructions) {
   }
 }
 
-void draw_menu(const char *title, const char *const menu_options[],
-               size_t num_options, uint8_t selection) 
+void draw_menu(const char *title, const char *const menu_options[]) 
 {
-  // Update the ribbon to show the current date and time
-  draw_ribbon();
-  
-  if (menu_dirty) {
-    DrawStringS(15, 40, title, BLACK, WHITE, DEFAULT_FONT_SIZE);
-    Draw_HLine(65, 360, 0, 3, BLACK);
+  IWDG->KR = 0xAAAA; // Kick the dog
+  DrawStringS(15, 40, title, BLACK, WHITE, DEFAULT_FONT_SIZE);
+  Draw_HLine(65, 360, 0, 3, BLACK);
 
-    for (size_t i = 0; i < num_options; i++) {
-      uint16_t x = 30;
-      uint16_t y = 80 + (30 * i);
-      uint8_t str_size = DEFAULT_FONT_SIZE;
-
-      if (i == selection) {
-        draw_selection(menu_options[i], str_size, x + 60, y + 10, 10, 5, WHITE, BLACK, LEFT);
-      } else {
-        draw_selection(menu_options[i], str_size, x + 60, y + 10, 10, 5, BLACK, WHITE, LEFT);
-      }
-    }
-
-    menu_dirty = false;
-  }
+  draw_selection(menu_options[0], DEFAULT_FONT_SIZE, 30, 90, 10, 5, WHITE, BLACK, LEFT);
+  draw_selection(menu_options[1], DEFAULT_FONT_SIZE, 30, 120, 10, 5, BLACK, WHITE, LEFT);
+  draw_selection(menu_options[2], DEFAULT_FONT_SIZE, 30, 150, 10, 5, BLACK, WHITE, LEFT);
 }
 
 void draw_selection(const char *text, uint16_t scale,
@@ -112,10 +135,6 @@ void draw_selection(const char *text, uint16_t scale,
 }
 
 void draw_instructions(const char *title, const char *instructions, const char *button_text) {
-
-  // Update the ribbon to show the current date and time
-  draw_ribbon();
-
   // Clear the area where instructions will be displayed
   clear_menu_area();
 
@@ -124,5 +143,17 @@ void draw_instructions(const char *title, const char *instructions, const char *
   draw_multiline(10, 74, instructions);
 
   draw_selection(button_text, DEFAULT_FONT_SIZE, 160, 210, 20, 10, WHITE, BLACK, CENTER);
+}
+
+void display_countdown(uint8_t seconds, uint16_t x, uint16_t y, uint16_t scale) {
+  uint8_t countdown = seconds;
+  char countdown_str[10];
+
+  while (countdown > 0) {
+    sprintf(countdown_str, "%d...", countdown);
+    DrawStringS(x, y, countdown_str, RED, WHITE, scale);
+    systick_delayMS(1000);
+    countdown--;
+  }
 }
 

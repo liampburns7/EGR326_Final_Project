@@ -279,7 +279,7 @@ void TIM6_Delay_Init(void)
 
     TIM6->CR1 = 0;
     TIM6->DIER = 0;              // Disable interrupts
-    TIM6->PSC = 15;              // 16 MHz / (15 + 1) = 1 MHz
+    TIM6->PSC = 29;              // 30 MHz / (29 + 1) = 1 MHz
     TIM6->ARR = 0xFFFF;          // 16-bit auto-reload
     TIM6->EGR = TIM_EGR_UG;     // Apply prescaler
     TIM6->SR = 0;
@@ -296,8 +296,10 @@ void delayMicroS(uint16_t n)
 
 void delayMS(uint16_t n)
 {
-    while (n--)
+    while (n--) {
         delayMicroS(1000);
+        IWDG->KR = 0xAAAA; // Kick the dog
+    }
 }
 
 

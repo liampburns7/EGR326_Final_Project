@@ -24,6 +24,7 @@ set(MX_Application_Src
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/ds3231.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/i2c.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/ili9341.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/ultrasonic.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/keypad.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/MAX7219.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../Src/Periph_Drivers/led.c
