@@ -112,7 +112,7 @@ void draw_menu(const char *title, const char *const menu_options[], uint8_t num_
   Draw_HLine(65, 360, 0, 3, BLACK);
 
   for (size_t i = 0; i < num_options; i++) {
-    draw_selection(menu_options[i], DEFAULT_FONT_SIZE, 30, 90 + 30*i, 10, 5, WHITE, BLACK, LEFT);
+    draw_selection(menu_options[i], DEFAULT_FONT_SIZE, 30, 90 + 30*i, 10, 5, BLACK, WHITE, LEFT);
   }
 }
 
