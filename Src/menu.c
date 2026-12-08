@@ -15,43 +15,45 @@ const char *const home_menu_options[3] = {
   "Hard"
 };
 
+const char *const pause_menu_options[2] = {
+  "Resume",
+  "Quit"
+};
+
 volatile bool menu_dirty = true;
 volatile bool ribbon_dirty = true;
 volatile uint8_t selected_option = 0;
 
-void update_ribbon(uint16_t *game_time_s, bool game_paused) {
+void update_ribbon(uint16_t game_time_s, bool game_paused) {
   IWDG->KR = 0xAAAA; // Kick the dog
 
-  static uint16_t last_millis;
+  static uint16_t last_time_s;
+  static bool last_paused;
   char time_str[10];
-  
-  if (millis() >= last_millis + 1000) {
-    last_millis = millis();
-    uint8_t time_min = *game_time_s / 60;
-    uint8_t time_sec = *game_time_s % 60;
 
-    if (*game_time_s > 0U && !game_paused) {
-      (*game_time_s)--;
-    }
-
-    sprintf(time_str, "%02d:%02d", time_min, time_sec);
-
+  if (ribbon_dirty || game_time_s != last_time_s) {
+    snprintf(time_str, sizeof(time_str), "%02u:%02u",
+             game_time_s / 60U, game_time_s % 60U);
     DrawStringS(140, 5, time_str, YELLOW, BLUE, DEFAULT_FONT_SIZE);
-
-    if (game_paused) {
-      DrawStringS(220, 5, "PAUSED", WHITE, BLUE, DEFAULT_FONT_SIZE);
-      
-    }
+    last_time_s = game_time_s;
   }
+
+  if (ribbon_dirty || game_paused != last_paused) {
+    DrawStringS(220, 5, game_paused ? "PAUSED" : "      ",
+                WHITE, BLUE, DEFAULT_FONT_SIZE);
+    last_paused = game_paused;
+  }
+
+  ribbon_dirty = false;
 }
 
-void update_menu(uint8_t selection, const char *const menu_options[]) {
+void update_menu(uint8_t selection, const char *const menu_options[], uint8_t num_selections) {
   IWDG->KR = 0xAAAA; // Kick the dog
 
   if (!menu_dirty)
     return;
 
-  for (uint8_t i = 0; i < 3; i++) {
+  for (uint8_t i = 0; i < num_selections; i++) {
     uint16_t x = 30;
     uint16_t y = 80 + (30 * i);
     uint8_t str_size = DEFAULT_FONT_SIZE;
@@ -67,6 +69,7 @@ void update_menu(uint8_t selection, const char *const menu_options[]) {
 }
 
 void draw_ribbon(void) {
+  ribbon_dirty = true;
   IWDG->KR = 0xAAAA; // Kick the dog
   Fill_Rect(0, 0, MENU_WIDTH, 30, BLUE);
   DrawStringS(140, 5, "--:--", YELLOW, BLUE, DEFAULT_FONT_SIZE);
@@ -78,26 +81,39 @@ void clear_menu_area(void) {
   Fill_Rect(0, 30, MENU_WIDTH, MENU_HEIGHT - 30, WHITE);
 }
 
-void draw_multiline(uint16_t x, uint16_t y, const char *instructions) {
-  if (strlen(instructions) > 25) {
-    // If the instructions string is too long, wrap to next line
-    for (size_t i = 0; i < strlen(instructions); i += 25) {
-      char line[26] = {0}; // +1 for null termination
-      strncpy(line, instructions + i, 25);
-      DrawStringS(x, y + (i / 25) * 30, line, BLACK, WHITE, DEFAULT_FONT_SIZE);
-    }
+void draw_multiline(uint16_t x, uint16_t y, const char *instructions, uint8_t char_limit) {
+  if (char_limit == 0) {
+    return;
+  }
+
+  char line[char_limit + 1];
+  size_t length = strlen(instructions);
+
+  for (size_t offset = 0; offset < length; offset += char_limit) {
+    sprintf(line, "%.*s", (int)char_limit, instructions + offset);
+    DrawStringS(x, y, line, BLACK, WHITE, DEFAULT_FONT_SIZE);
+    y += 30;
   }
 }
 
-void draw_menu(const char *title, const char *const menu_options[]) 
+void draw_frame(uint16_t x, uint16_t y, uint16_t w, uint16_t h, 
+                uint16_t thickness, uint16_t color) {
+
+    Draw_Line(x, y, x + w, y, thickness, color);
+    Draw_Line(x, y + h, x + w, y + h, thickness, color);
+    Draw_Line(x, y, x, y + h, thickness, color);
+    Draw_Line(x + w, y, x + w, y + h, thickness, color);
+  }
+
+void draw_menu(const char *title, const char *const menu_options[], uint8_t num_options) 
 {
   IWDG->KR = 0xAAAA; // Kick the dog
   DrawStringS(15, 40, title, BLACK, WHITE, DEFAULT_FONT_SIZE);
   Draw_HLine(65, 360, 0, 3, BLACK);
 
-  draw_selection(menu_options[0], DEFAULT_FONT_SIZE, 30, 90, 10, 5, WHITE, BLACK, LEFT);
-  draw_selection(menu_options[1], DEFAULT_FONT_SIZE, 30, 120, 10, 5, BLACK, WHITE, LEFT);
-  draw_selection(menu_options[2], DEFAULT_FONT_SIZE, 30, 150, 10, 5, BLACK, WHITE, LEFT);
+  for (size_t i = 0; i < num_options; i++) {
+    draw_selection(menu_options[i], DEFAULT_FONT_SIZE, 30, 90 + 30*i, 10, 5, WHITE, BLACK, LEFT);
+  }
 }
 
 void draw_selection(const char *text, uint16_t scale,
@@ -140,7 +156,7 @@ void draw_instructions(const char *title, const char *instructions, const char *
 
   DrawStringS(10, 40, title, BLACK, WHITE, DEFAULT_FONT_SIZE);
 
-  draw_multiline(10, 74, instructions);
+  draw_multiline(10, 74, instructions, 25);
 
   draw_selection(button_text, DEFAULT_FONT_SIZE, 160, 210, 20, 10, WHITE, BLACK, CENTER);
 }

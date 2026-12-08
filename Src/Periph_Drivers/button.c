@@ -73,6 +73,11 @@ void Button_Update(Button_t *btn, uint32_t now_ms)
             }
         }
     }
+
+    // Expire an unread press 250 ms after the last raw pin change.
+    if (now_ms - btn->last_change_ms >= 250U) {
+        btn->events &= (uint8_t)~BUTTON_EVENT_PRESSED;
+    }
 }
 
 bool Button_IsPressed(const Button_t *btn) {

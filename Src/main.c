@@ -88,7 +88,15 @@ typedef enum {
 Button_t pause_button, hint_button, encoder_button;
 LED_t red_led, green_led;
 
-uint16_t game_time_seconds;
+static uint16_t game_time_seconds;
+static uint32_t remaining_ms;
+static uint32_t last_ms;
+static bool system_paused = true;
+uint8_t hints_used[3];
+
+static SystemState_t system_state;
+
+static uint8_t stage1_secret[STAGE1_NUM_DIGITS], stage1_guess[STAGE1_NUM_DIGITS];
 
 /******************** FUNCTION PROTOTYPES ********************/
 bool System_Init(void);
@@ -103,13 +111,18 @@ void calibrate_user_distance(void);
 static void draw_strike_count(uint8_t strikes, uint8_t limit);
 bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length);
 
+static void game_timer_start(uint16_t seconds);
+static void game_timer_update(uint32_t now);
+static void game_timer_set_paused(bool paused);
 void game_update(bool ribbon);
+void wait_for_buttons(bool help_available, bool pause_available);
 
 /******************** MAIN ********************/
 
 int main(void)
 { 
-  SystemState_t system_state = SYSTEM_STATE_BOOT;
+  system_state = SYSTEM_STATE_BOOT;
+  SystemState_t last_system_state[2] = {0};
   SystemDifficulty_t system_difficulty = SYSTEM_DIFFICULTY_EASY;
 
   while (1) {
@@ -120,8 +133,10 @@ int main(void)
         if (!System_Init()) {
           system_state = SYSTEM_STATE_FAULT;  // Fault if failure
         } else {
-          system_state = SYSTEM_STATE_HOMING; // 
+          system_state = SYSTEM_STATE_HOMING; // Move on to homing sequence
         }
+
+        last_system_state[0] = SYSTEM_STATE_BOOT;
         break;
 
       case SYSTEM_STATE_HOMING:
@@ -129,29 +144,43 @@ int main(void)
         // Perform homing operations
         DrawStringS(50, 108, "Homing...", BLACK, WHITE, 3);
 
+        /*
         if (!System_Home()) {
           system_state = SYSTEM_STATE_FAULT;
           break;
         }
-
+        */
         system_state = SYSTEM_STATE_IDLE;
+
+        // Clear hints counter
+        for (uint8_t i = 0; i < 3; i++) {
+          hints_used[i] = 0;
+        }
 
         clear_menu_area();
         draw_ribbon();
-        draw_menu("Select Difficulty", home_menu_options);
+        draw_menu("Select Difficulty", home_menu_options, 3);
         draw_selection("Help", 2, 300, 220, 0, 0, BLACK, WHITE, RIGHT);
 
+        last_system_state[0] = SYSTEM_STATE_HOMING;
         break;
 
       case SYSTEM_STATE_IDLE:
         // Wait for user menu input
         int32_t current_position = encoder_position;
         int32_t delta = current_position - last_encoder_position;
+        game_timer_set_paused(true);
+
+        char instructions_idle[3][100] = {
+          "Use the knob to    highlight your sel-ection. Press to   select.",
+          "There are three    stages, complete   all three before   the time runs out.",
+          "Incorrect actions  will result in the current stage beingreset",
+        };
         
         game_update(false);
         
         // Build & Display Menu
-        update_menu(selected_option, home_menu_options);
+        update_menu(selected_option, home_menu_options, 3);
 
         if (delta != 0) {
           last_encoder_position = current_position;
@@ -178,33 +207,55 @@ int main(void)
           switch (selected_option) {
             case 0: // Easy
               system_difficulty = SYSTEM_DIFFICULTY_EASY;
-              game_time_seconds = 600;
+              game_timer_start(600);
               break;
             case 1: // Medium
               system_difficulty = SYSTEM_DIFFICULTY_MEDIUM;
-              game_time_seconds = 450;
+              game_timer_start(450);
               break;
             case 2: // Hard
               system_difficulty = SYSTEM_DIFFICULTY_HARD;
-              game_time_seconds = 300;
+              game_timer_start(300);
               break;
             default:
               system_state = SYSTEM_STATE_FAULT; // Invalid selection
               break;
           }
-
+          
+          last_system_state[1] = STAGE1_STATE_INSTRUCTIONS;
           system_state = SYSTEM_STATE_STAGE_1; // Move to the first stage after selection
         }
 
+        if (Button_WasPressed(&hint_button)) {
+          draw_frame(40, 40, 240, 160, 3, BLACK);
+
+          for (uint8_t i = 0; i < sizeof(instructions_idle) / sizeof(instructions_idle[0]); i++) {
+            Fill_Rect(42, 42, 239, 159, WHITE);
+            draw_selection("OK", 2, 160, 180, 5, 2, WHITE, BLACK, CENTER);
+            draw_multiline(45, 45, instructions_idle[i], 19);
+
+            while (!Button_WasPressed(&encoder_button)) {
+              // Wait for user to press the encoder button to start
+              game_update(true);
+              Button_Update(&encoder_button, millis());
+            }
+          }
+
+          clear_menu_area();
+          draw_menu("Select Difficulty", home_menu_options, 3);
+          draw_selection("Help", 2, 300, 220, 0, 0, BLACK, WHITE, RIGHT);
+        }
+
+        last_system_state[0] = SYSTEM_STATE_IDLE;
         break;
 
       case SYSTEM_STATE_STAGE_1:
         // set up Stage 1 vars and configuration
-        Stage1State_t stage1_state = STAGE1_STATE_INSTRUCTIONS;
-        bool entry_match = false;
-        uint8_t stage1_secret[STAGE1_NUM_DIGITS], stage1_guess[STAGE1_NUM_DIGITS];
+        Stage1State_t stage1_state = last_system_state[1];
 
-        // Display instructions for Stage 1
+        bool entry_match = false;
+
+        // instructions for Stage 1
         // Spacing may look odd. Adjustments made for readability on TFT.
         char instructions_stage1[3][100] = {
           "Memorize the sequence of 4 digits shown on the 7  segment display.",
@@ -212,40 +263,57 @@ int main(void)
           "A wrong entry will reset the sequence and generatea new one.",
         };
 
-        // Create secret code
-        for (uint8_t i = 0; i < STAGE1_NUM_DIGITS; i++) {
-          stage1_secret[i] = rand() % 10;
+        // Create secret code if one doesn't already exist
+        if (last_system_state[0] != SYSTEM_STATE_PAUSE) {
+          for (uint8_t i = 0; i < STAGE1_NUM_DIGITS; i++) {
+            stage1_secret[i] = rand() % 10;
+          }
         }
+        
+        game_timer_set_paused(false);
 
-        while (!entry_match && system_state != SYSTEM_STATE_FAULT) {
+        while (!entry_match && system_state == SYSTEM_STATE_STAGE_1) {
           switch (stage1_state) {
             case STAGE1_STATE_INSTRUCTIONS:
+              game_timer_set_paused(false);
 
-              for (uint8_t i = 0; i < sizeof(instructions_stage1) / sizeof(instructions_stage1[0]); i++) {
+              for (uint8_t i = 0; i < sizeof(instructions_stage1) / sizeof(instructions_stage1[0]);) {
                 draw_instructions("Stage 1 Instructions", instructions_stage1[i], "Next");
 
-                while (!Button_WasPressed(&encoder_button)) {
-                  // Wait for user to press the encoder button to start
-                  game_update(true);
-                  Button_Update(&encoder_button, millis());
+                wait_for_buttons(false, true);
+
+                if (Button_WasPressed(&pause_button)) {
+                  system_state = SYSTEM_STATE_PAUSE;
+                  break;
                 }
+
+                if (Button_WasPressed(&encoder_button)) {
+                  i++;  
+                }
+              }
+
+              if (system_state == SYSTEM_STATE_PAUSE) {
+                break;
               }
 
               draw_instructions("Stage 1 Instructions", "Press the encoder button to start.", "Let's Go!");
 
-              while (!Button_WasPressed(&encoder_button)) {
-                  // Wait for user to press the encoder button to start
-                  game_update(true);
-                  Button_Update(&encoder_button, millis());
+              wait_for_buttons(false, true);
+
+              if (Button_WasPressed(&pause_button)) {
+                system_state = SYSTEM_STATE_PAUSE;
+                break;
               }
 
-              display_countdown(3, 128, 144,3);
-
-              stage1_state = STAGE1_STATE_DISPLAY_SEQ;
+              if (Button_WasPressed(&encoder_button)) {
+                display_countdown(3, 128, 144,3);
+                stage1_state = STAGE1_STATE_DISPLAY_SEQ;
+              }              
               
               break;
             
             case STAGE1_STATE_DISPLAY_SEQ:
+              game_timer_set_paused(false);
 
               uint16_t sequence_display_time_ms;
               
@@ -266,46 +334,25 @@ int main(void)
               }
 
               game_update(true);
-              
-              display_sequence(stage1_secret, STAGE1_NUM_DIGITS, sequence_display_time_ms);
+                            
+              if (last_system_state[0] != SYSTEM_STATE_PAUSE) {
+                display_sequence(stage1_secret, STAGE1_NUM_DIGITS, sequence_display_time_ms);
+              }
 
               draw_instructions("Stage 1", "Sequence Displayed. Pressthe hint button to replayor continue when you're  ready to enter the code.", "Continue");
 
-              //NOTE: This portion of the code was edited because the program kept skipping past getting the user input
-              bool hint_pressed = false;
-              bool encoder_pressed = false;
+              wait_for_buttons(true, true);
 
-              while (!(hint_pressed = Button_WasPressed(&hint_button)) && !(encoder_pressed = Button_WasPressed(&encoder_button))) {
-                draw_ribbon();
-                Button_Update(&hint_button, millis());
-                Button_Update(&encoder_button, millis());
-              }
-
-              if (hint_pressed) {
-                break; // Replay sequence
-              }
-
-              if (encoder_pressed) {
-                stage1_state = STAGE1_STATE_GET_INPUT;
-              }
-              
-              //First version potion begin
-              /*
-              while (!Button_WasPressed(&hint_button) && !Button_WasPressed(&encoder_button)) {
-                game_update(true);
-                Button_Update(&hint_button, millis());
-                Button_Update(&encoder_button, millis());
-              }
-                
-
-              if (Button_WasPressed(&hint_button)) {
-                break; // Replay sequence
-              }
+              Button_WasPressed(&hint_button); // Replay Sequence, checking clears flag
 
               if (Button_WasPressed(&encoder_button)) {
                 stage1_state = STAGE1_STATE_GET_INPUT;
               }
-              */
+
+              if (Button_WasPressed(&pause_button)) {
+                system_state = SYSTEM_STATE_PAUSE;
+              }
+
               break;
 
             case STAGE1_STATE_GET_INPUT:
@@ -317,31 +364,46 @@ int main(void)
               entry_match = compare_answers(stage1_guess, stage1_secret, STAGE1_NUM_DIGITS);
 
               if (entry_match) {
-                draw_instructions("Stage 1", "Correct! Proceeding to next stage.", "Next");
 
-                while (!Button_WasPressed(&encoder_button)) {
-                  game_update(true);
-                  Button_Update(&encoder_button, millis());
+                while(1) {
+                  draw_instructions("Stage 1", "Correct! Proceeding to next stage.", "Next");
+
+                  wait_for_buttons(false, true);
+
+                  if (Button_WasPressed(&pause_button)) {
+                    system_state = SYSTEM_STATE_PAUSE;
+                    break;
+                  }
+
+                  if (Button_WasPressed(&encoder_button)) {
+                    system_state = SYSTEM_STATE_STAGE_2; // Move to next stage
+                    break;
+                  }
                 }
-
-                system_state = SYSTEM_STATE_STAGE_2; // Move to next stage
 
               } else {
-                draw_instructions("Stage 1", "Incorrect. A new sequence will be generated.", "Retry");
+              
+                while(1) {
+                  draw_instructions("Stage 1", "Incorrect. A new sequence will be generated.", "Retry");
+                  wait_for_buttons(false, true);
 
-                while (!Button_WasPressed(&encoder_button)) {
-                  game_update(true);
-                  Button_Update(&encoder_button, millis());
+                  if (Button_WasPressed(&pause_button)) {
+                    system_state = SYSTEM_STATE_PAUSE;
+                    break;
+                  }
+
+                  if (Button_WasPressed(&encoder_button)) {
+                    // Generate a new secret code
+                    for (uint8_t i = 0; i < STAGE1_NUM_DIGITS; i++) {
+                      stage1_secret[i] = rand() % 10;
+                    }
+
+                    stage1_state = STAGE1_STATE_DISPLAY_SEQ; // Replay with new sequence
+                    last_system_state[0] = SYSTEM_STATE_STAGE_1;  // Allow replay if continued after a pause 
+                    break;
+                  }
                 }
-
-                // Generate a new secret code
-                for (uint8_t i = 0; i < STAGE1_NUM_DIGITS; i++) {
-                  stage1_secret[i] = rand() % 10;
-                }
-
-                stage1_state = STAGE1_STATE_DISPLAY_SEQ; // Replay with new sequence
               }
-
 
               break;
             
@@ -351,6 +413,8 @@ int main(void)
           }
         }
 
+        last_system_state[1] = stage1_state;
+        last_system_state[0] = SYSTEM_STATE_STAGE_1;
         break;
 
       case SYSTEM_STATE_STAGE_2:
@@ -359,7 +423,6 @@ int main(void)
         entry_match = false;
         uint8_t stage2_secret[3], stage2_guess[3];
 
-        // Display instructions for Stage 2
         // Spacing may look odd. Adjustments made for readability on TFT.
         char instructions_stage2[4][100] = {
           "Solve the math problems  to unlock the next stage.",
@@ -422,13 +485,14 @@ int main(void)
         while(!entry_match && system_state != SYSTEM_STATE_FAULT) {
           switch (stage2_state) {
             case STAGE2_STATE_INSTRUCTIONS:
+              game_timer_set_paused(false);
+
               for (uint8_t i = 0; i < sizeof(instructions_stage2) / sizeof(instructions_stage2[0]); i++) {
                 draw_instructions("Stage 2 Instructions", instructions_stage2[i], "Next");
 
                 while (!Button_WasPressed(&encoder_button)) {
                   // Wait for user to press the encoder button to start
-                  update_ribbon(&game_time_seconds, 0);
-                  Button_Update(&encoder_button, millis());
+                  game_update(true);
                 }
               }
 
@@ -436,8 +500,7 @@ int main(void)
               
               while (!Button_WasPressed(&encoder_button)) {
                 // Wait for user to press the encoder button to start
-                update_ribbon(&game_time_seconds, 0);
-                Button_Update(&encoder_button, millis());
+                game_update(true);
               }
 
               display_countdown(3, 128, 144,3);
@@ -446,6 +509,8 @@ int main(void)
               break;
 
             case STAGE2_STATE_MATH_CHALLENGE:
+              game_timer_set_paused(false);
+
               // Generate a new math challenge based on difficulty
               clear_menu_area();
 
@@ -480,10 +545,11 @@ int main(void)
 
               if (entry_match) {
                 draw_instructions("Stage 2", "Correct! Proceeding to next stage.", "Next");
+                
+                system_state = SYSTEM_STATE_STAGE_3; // Transition to next stage after completion
 
                 while (!Button_WasPressed(&encoder_button)) {
-                  update_ribbon(&game_time_seconds, 0);
-                  Button_Update(&encoder_button, millis());
+                  game_update(true);
                 }
 
                 system_state = SYSTEM_STATE_STAGE_3; // Move to next stage
@@ -492,8 +558,7 @@ int main(void)
                 draw_instructions("Stage 2", "Incorrect. New problems will be generated.", "Retry");
 
                 while (!Button_WasPressed(&encoder_button)) {
-                  update_ribbon(&game_time_seconds, 0);
-                  Button_Update(&encoder_button, millis());
+                  game_update(true);
                 }
 
                 stage2_state = STAGE2_STATE_MATH_CHALLENGE; // Replay with new challenge
@@ -507,7 +572,8 @@ int main(void)
           }
         }
 
-        system_state = SYSTEM_STATE_STAGE_3; // Transition to next stage after completion
+        last_system_state[1] = stage2_state;
+        last_system_state[0] = SYSTEM_STATE_STAGE_2;
         break;
 
       case SYSTEM_STATE_STAGE_3:
@@ -550,13 +616,14 @@ int main(void)
         while(system_state != SYSTEM_STATE_FAULT && !user_success) {
           switch (stage3_state) {
             case STAGE3_STATE_INSTRUCTIONS:
+              game_timer_set_paused(true);
+
               for (uint8_t i = 0; i < sizeof(instructions_stage3) / sizeof(instructions_stage3[0]); i++) {
                 draw_instructions("Stage 3 Instructions", instructions_stage3[i], "Next");
 
                 while (!Button_WasPressed(&encoder_button)) {
                   // Wait for user to press the encoder button to start
-                  update_ribbon(&game_time_seconds, 0);
-                  Button_Update(&encoder_button, millis());
+                  game_update(true);
                 }
               }
 
@@ -564,8 +631,7 @@ int main(void)
               
               while (!Button_WasPressed(&encoder_button)) {
                 // Wait for user to press the encoder button to start
-                update_ribbon(&game_time_seconds, 0);
-                Button_Update(&encoder_button, millis());
+                game_update(true);
               }
 
               display_countdown(3, 128, 144,3);
@@ -574,6 +640,7 @@ int main(void)
               break;
 
             case STAGE3_STATE_CALIBRATE:
+              game_timer_set_paused(false);
               // Begin distance calibration
               clear_menu_area();
 
@@ -680,12 +747,13 @@ int main(void)
                 current_position = Ultrasonic_GetDistance();
 
                 if (current_position <= 10) {
-                  Fill_Rect(0, 30, 320, 210, RED);
+                  Fill_Rect(0, 30, 320, 210, GREEN);
                   draw_selection("You Win!", 4, 160, 120, 2, 2, WHITE, RED, CENTER);
                   draw_selection("Congratulations!", 3, 160, 160, 2, 2, WHITE, RED, CENTER);
                   systick_delayMS(3000);
 
                   user_success = true;
+                  system_state = SYSTEM_STATE_UNLOCKING; // Transition to next stage after completion
                   break;
                 } else {
                   stage3_state = STAGE3_STATE_RED_LIGHT;
@@ -699,8 +767,8 @@ int main(void)
           }
         }
 
-        system_state = SYSTEM_STATE_UNLOCKING; // Transition to next stage after completion
-
+        last_system_state[0] = SYSTEM_STATE_STAGE_3;
+        last_system_state[1] = stage3_state;
         break;
 
       case SYSTEM_STATE_UNLOCKING:
@@ -724,14 +792,64 @@ int main(void)
 
         menu_dirty = true; // Mark menu as dirty to redraw on return to idle
         system_state = SYSTEM_STATE_IDLE; // Return to idle state after success
+        last_system_state[0] = SYSTEM_STATE_IDLE;  // Prevent return on pause
         break;
 
       case SYSTEM_STATE_FAULT:
         // Handle fault state
+        system_state = SYSTEM_STATE_IDLE;
         break;
 
       case SYSTEM_STATE_PAUSE:
         // Handle pause state
+        game_timer_set_paused(true);
+        clear_menu_area();
+
+        draw_menu("GAME PAUSED", pause_menu_options, 2);
+
+        while (!Button_WasPressed(&encoder_button)) {
+          update_menu(selected_option, pause_menu_options, 2);
+          game_update(true);
+
+          current_position = encoder_position;
+          delta = current_position - last_encoder_position;
+
+          if (delta != 0) {
+            last_encoder_position = current_position;
+
+            // Calculate new selection
+            int32_t new_selection = selected_option - delta;
+
+            // Clamp selection to valid menu range
+            if (new_selection < 0)
+                new_selection = 0;
+
+            if (new_selection > 1)
+                new_selection = 1;
+
+            // Update selection if changed
+            if (new_selection != selected_option) {
+                selected_option = new_selection;
+                menu_dirty = true;
+            }
+          }
+        }
+
+        switch (selected_option) {
+          case 0:
+            system_state = last_system_state[0];
+            break;
+          case 1:
+            system_state = SYSTEM_STATE_HOMING;
+            break;
+          default:
+            system_state = SYSTEM_STATE_FAULT; // Invalid selection
+            break;
+        }
+
+        last_system_state[0] = SYSTEM_STATE_PAUSE;
+        clear_menu_area();
+
         break;
 
       case SYSTEM_STATE_TIMEOUT:
@@ -757,7 +875,7 @@ bool System_Init(void) {
 
   // DISPLAY INIT
   Display_Init();
-  Rotate_Display(1); // Landscape Inverted
+  Rotate_Display(3); // Landscape Inverted
 
   // 7 SEGMENT INIT
   MAX7219_Init();
@@ -789,9 +907,9 @@ bool System_Init(void) {
 
   // Hall Effect Sensors
   RCC->AHB1ENR |= (1U << 0);
-  GPIOA->MODER &= ~0x03F00000;  //PA10-12 to input
-  GPIOA->PUPDR &= ~0x03F00000;  //Clear bits
-  GPIOA->PUPDR |= 0x01500000;   //PA10-12 Pull-ups on
+  GPIOA->MODER &= ~0x03F00000;  // PA10-12 to input
+  GPIOA->PUPDR &= ~0x03F00000;  // Clear bits
+  GPIOA->PUPDR |= 0x01500000;   // PA10-12 Pull-up
 
   // Seed random based on current RTC seconds. Should be random enough.
   // Replace with a static integer for repeatability
@@ -907,6 +1025,18 @@ void get_user_sequence(uint8_t *user_sequence, uint8_t length) {
         MAX7219_SetSegments(7 - index, 0x08);
       }
     }
+
+    if (Button_WasPressed(&hint_button)) {
+      Fill_Rect(40, 100, 240, 40, WHITE);
+      draw_frame(40, 100, 240, 40, 3, BLACK);
+      draw_selection("Help Not Available", 2, 160, 120, 0, 0, BLACK, WHITE, CENTER);
+    }
+
+    if (Button_WasPressed(&pause_button)) {
+      Fill_Rect(40, 100, 240, 40, WHITE);
+      draw_frame(40, 100, 240, 40, 3, BLACK);
+      draw_selection("Pause Not Available", 2, 160, 120, 0, 0, BLACK, WHITE, CENTER);
+    }
   }
 
   //Small pause before clearing the display so that the last
@@ -989,8 +1119,7 @@ void get_stage2_input(uint8_t *user_input, uint8_t length) {
         MAX7219_SetDigit(ones_digit, selected_answer % 10, false);
       }
       
-      update_ribbon(&game_time_seconds, 0);
-      Button_Update(&encoder_button, millis());
+      game_update(true);
     }
 
     // Store the users answer
@@ -1021,6 +1150,7 @@ void calibrate_user_distance(void) {
 
   while (1) {
     Ultrasonic_Update();
+    game_update(true);
 
     float distance = Ultrasonic_GetDistance();
 
@@ -1063,6 +1193,7 @@ void calibrate_user_distance(void) {
           // Interruptible one-second delay
           while (millis() - start_ms < 1000U) {
             Ultrasonic_Update();
+            game_update(true);
             distance = Ultrasonic_GetDistance();
 
             if (distance < 65 || distance > 85) {
@@ -1102,15 +1233,65 @@ bool compare_answers(uint8_t *seq1, uint8_t *seq2, uint8_t length) {
   return true;
 }
 
-void game_update(bool ribbon) {
-  if (ribbon)
-    update_ribbon(&game_time_seconds, true);
+static void game_timer_start(uint16_t seconds) {
+  remaining_ms = (uint32_t)seconds * 1000U;
+  game_time_seconds = seconds;
+  last_ms = millis();
+}
 
-  Button_Update(&encoder_button, millis());
-  Button_Update(&pause_button, millis());
-  Button_Update(&hint_button, millis());
+static void game_timer_update(uint32_t now) {
+  uint32_t elapsed = now - last_ms;
+  last_ms = now;
+
+  if (!system_paused) {
+    remaining_ms = elapsed >= remaining_ms ? 0U : remaining_ms - elapsed;
+    game_time_seconds = (remaining_ms + 999U) / 1000U;
+  }
+}
+
+static void game_timer_set_paused(bool paused) {
+  game_timer_update(millis());
+  system_paused = paused;
+}
+
+void game_update(bool ribbon) {
+  uint32_t now = millis();
+  game_timer_update(now);
+
+  if (ribbon) {
+    update_ribbon(game_time_seconds, system_paused);
+  }
+
+  Button_Update(&encoder_button, now);
+  Button_Update(&pause_button, now);
+  Button_Update(&hint_button, now);
 
   IWDG->KR = 0xAAAA; // Kick the dog
+}
+
+void wait_for_buttons(bool help_available, bool pause_available) {
+  do {
+    game_update(true);
+  } while(((encoder_button.events | hint_button.events | pause_button.events) & BUTTON_EVENT_PRESSED) == 0U);
+
+  if (!help_available) {
+    // Nested conditional so as not to clear flag if help is available
+    if (Button_WasPressed(&hint_button)) {
+      Fill_Rect(40, 100, 240, 40, WHITE);
+      draw_frame(40, 100, 240, 40, 3, BLACK);
+      draw_selection("Hint Not Available", 2, 160, 120, 0, 0, BLACK, WHITE, CENTER);
+      systick_delayMS(500);
+    }
+  }
+
+  if (!pause_available) {
+    if (Button_WasPressed(&pause_button)) {
+      Fill_Rect(40, 100, 240, 40, WHITE);
+      draw_frame(40, 100, 240, 40, 3, BLACK);
+      draw_selection("Pause Not Available", 2, 160, 120, 0, 0, BLACK, WHITE, CENTER);
+      systick_delayMS(500);
+    }
+  }
 }
 
 /******************** INTERRUPT EVENT HANDLERS ********************/
@@ -1145,7 +1326,7 @@ void IWDG_Init(void) {
   * 3 second timeout:
   * PSC -> /32
   * RL -> 3000
-  * */
+  */
 
   // Unlock PR & RLR
   IWDG->KR = 0x5555;
