@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define WATCHDOG_TEST (!(GPIOC->IDR & (1U << 10)))
+
 static uint16_t ILI_TFTwidth = TFT_WIDTH;
 static uint16_t ILI_TFTheight = TFT_HEIGHT;
 static uint8_t ILI_Orientation = 0;
@@ -298,7 +300,9 @@ void delayMS(uint16_t n)
 {
     while (n--) {
         delayMicroS(1000);
-        IWDG->KR = 0xAAAA; // Kick the dog
+        if(!WATCHDOG_TEST){
+            IWDG->KR = 0xAAAA; // Kick the dog
+        }
     }
 }
 

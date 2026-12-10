@@ -40,6 +40,7 @@
 #define LID_CLOSED (!(GPIOA->IDR & (1U << 10)))
 #define LOCKED_DETECTED (!(GPIOA->IDR & (1U << 11)))
 #define UNLOCKED_DETECTED (!(GPIOA->IDR & (1U << 12)))
+#define WATCHDOG_TEST (!(GPIOC->IDR & (1U << 10)))
 
 
 /******************** GLOBAL VARIABLES ********************/
@@ -109,6 +110,7 @@ static uint8_t stage2_hints_revealed;
 /******************** FUNCTION PROTOTYPES ********************/
 bool System_Init(void);
 bool System_Home(void);
+bool System_Unlock(void);
 
 void IWDG_Init(void);
 
@@ -162,12 +164,12 @@ int main(void)
         // Perform homing operations
         DrawStringS(50, 108, "Homing...", BLACK, WHITE, 3);
 
-        /*
+        
         if (!System_Home()) {
           system_state = SYSTEM_STATE_FAULT;
           break;
         }
-        */
+        
         system_state = SYSTEM_STATE_IDLE;
 
         clear_menu_area();
@@ -733,8 +735,11 @@ int main(void)
         Fill_Rect(0, 30, 320, 210, WHITE);
         DrawStringS(80, 165, "Unlocking...", RED, WHITE, 3);
 
-        __NOP(); // Placeholder for unlocking operations
-        systick_delayMS(2000); // Simulate unlocking delay
+        if (!System_Unlock()) {
+          system_state = SYSTEM_STATE_FAULT;
+          break;
+        }
+        //systick_delayMS(2000); // Simulate unlocking delay
 
         system_state = SYSTEM_STATE_SUCCESS; // Transition to success state after unlocking
         break;
@@ -852,7 +857,7 @@ bool System_Init(void) {
 
   // DISPLAY INIT
   Display_Init();
-  Rotate_Display(3); // Landscape Inverted
+  Rotate_Display(1); // Landscape Inverted
 
   // 7 SEGMENT INIT
   MAX7219_Init();
@@ -888,6 +893,12 @@ bool System_Init(void) {
   GPIOA->PUPDR &= ~0x03F00000;  // Clear bits
   GPIOA->PUPDR |= 0x01500000;   // PA10-12 Pull-up
 
+  // Watchdog test switch config
+  RCC->AHB1ENR |= (1U << 2);         // Enable GPIOC clock
+  GPIOC->MODER &= ~(3U << 20);       // PC10 input mode
+  GPIOC->PUPDR &= ~(3U << 20);       // Clear pull-up/down bits
+  GPIOC->PUPDR |=  (1U << 20);       // Enable internal pull-up
+
   // Seed random based on current RTC seconds. Should be random enough.
   // Replace with an integer for repeatability
   srand(get_current_seconds());
@@ -918,12 +929,32 @@ bool System_Home(void) {
       Stepper_SetHome();
       return true;
     }
+    //Correct direction is cw
+    Stepper_Step(STEPPER_CW, true);
+    delayMS(12);
 
-    Stepper_Step(STEPPER_CW, false);
-    delayMS(10);
   }
   Stepper_Release();
 
+  return true;
+}
+
+
+
+bool System_Unlock(void){
+
+  for(uint32_t i = 0; i < 1500; i++){
+    if(UNLOCKED_DETECTED)
+    {
+      Stepper_Release();
+      return true;
+    }
+    
+    Stepper_Step(STEPPER_CCW, true);
+    delayMS(12);
+  }
+
+  Stepper_Release();
   return false;
 }
 
@@ -1274,7 +1305,9 @@ void game_update(bool ribbon) {
   Button_Update(&pause_button, now);
   Button_Update(&hint_button, now);
 
-  IWDG->KR = 0xAAAA; // Kick the dog
+  if(!WATCHDOG_TEST){
+    IWDG->KR = 0xAAAA; // Kick the dog
+  }
 }
 
 static void show_hint_unavailable(void) {

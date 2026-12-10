@@ -9,6 +9,8 @@
 #include "stm32f446xx.h"
 #include "systick.h"
 
+#define WATCHDOG_TEST (!(GPIOC->IDR & (1U << 10)))
+
 const char *const home_menu_options[3] = {
   "Easy",
   "Medium",
@@ -25,7 +27,9 @@ volatile bool ribbon_dirty = true;
 volatile uint8_t selected_option = 0;
 
 void update_ribbon(uint16_t game_time_s, bool game_paused) {
-  IWDG->KR = 0xAAAA; // Kick the dog
+  if(!WATCHDOG_TEST){
+    IWDG->KR = 0xAAAA; // Kick the dog
+  }
 
   static uint16_t last_time_s;
   static bool last_paused;
@@ -48,7 +52,9 @@ void update_ribbon(uint16_t game_time_s, bool game_paused) {
 }
 
 void update_menu(uint8_t selection, const char *const menu_options[], uint8_t num_selections) {
-  IWDG->KR = 0xAAAA; // Kick the dog
+  if(!WATCHDOG_TEST){
+    IWDG->KR = 0xAAAA; // Kick the dog
+  }
 
   if (!menu_dirty)
     return;
@@ -70,14 +76,18 @@ void update_menu(uint8_t selection, const char *const menu_options[], uint8_t nu
 
 void draw_ribbon(void) {
   ribbon_dirty = true;
-  IWDG->KR = 0xAAAA; // Kick the dog
+  if(!WATCHDOG_TEST){
+    IWDG->KR = 0xAAAA; // Kick the dog
+  }
   Fill_Rect(0, 0, MENU_WIDTH, 30, BLUE);
   DrawStringS(140, 5, "--:--", YELLOW, BLUE, DEFAULT_FONT_SIZE);
   DrawStringS(10, 5, "Time Left:", WHITE, BLUE, DEFAULT_FONT_SIZE);
 }
 
 void clear_menu_area(void) {
-  IWDG->KR = 0xAAAA; // Kick the dog
+  if(!WATCHDOG_TEST){
+    IWDG->KR = 0xAAAA; // Kick the dog
+  }
   Fill_Rect(0, 30, MENU_WIDTH, MENU_HEIGHT - 30, WHITE);
 }
 
@@ -107,7 +117,9 @@ void draw_frame(uint16_t x, uint16_t y, uint16_t w, uint16_t h,
 
 void draw_menu(const char *title, const char *const menu_options[], uint8_t num_options) 
 {
-  IWDG->KR = 0xAAAA; // Kick the dog
+  if(!WATCHDOG_TEST){
+    IWDG->KR = 0xAAAA; // Kick the dog
+  }
   DrawStringS(15, 40, title, BLACK, WHITE, DEFAULT_FONT_SIZE);
   Draw_HLine(65, 360, 0, 3, BLACK);
 
