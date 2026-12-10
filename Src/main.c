@@ -109,6 +109,7 @@ static uint8_t stage2_hints_revealed;
 /******************** FUNCTION PROTOTYPES ********************/
 bool System_Init(void);
 bool System_Home(void);
+bool System_Unlock(void);
 
 void IWDG_Init(void);
 
@@ -159,12 +160,12 @@ int main(void)
         // Perform homing operations
         DrawStringS(50, 108, "Homing...", BLACK, WHITE, 3);
 
-        /*
+        
         if (!System_Home()) {
           system_state = SYSTEM_STATE_FAULT;
           break;
         }
-        */
+        
         system_state = SYSTEM_STATE_IDLE;
 
         clear_menu_area();
@@ -751,8 +752,11 @@ int main(void)
         Fill_Rect(0, 30, 320, 210, WHITE);
         DrawStringS(80, 165, "Unlocking...", RED, WHITE, 3);
 
-        __NOP(); // Placeholder for unlocking operations
-        systick_delayMS(2000); // Simulate unlocking delay
+        if (!System_Unlock()) {
+          system_state = SYSTEM_STATE_FAULT;
+          break;
+        }
+        //systick_delayMS(2000); // Simulate unlocking delay
 
         system_state = SYSTEM_STATE_SUCCESS; // Transition to success state after unlocking
         break;
@@ -870,7 +874,7 @@ bool System_Init(void) {
 
   // DISPLAY INIT
   Display_Init();
-  Rotate_Display(3); // Landscape Inverted
+  Rotate_Display(1); // Landscape Inverted
 
   // 7 SEGMENT INIT
   MAX7219_Init();
@@ -936,9 +940,10 @@ bool System_Home(void) {
       Stepper_SetHome();
       return true;
     }
+    //Correct direction is cw
+    Stepper_Step(STEPPER_CW, true);
+    delayMS(12);
 
-    Stepper_Step(STEPPER_CW, false);
-    delayMS(10);
   }
   Stepper_Release();
   /* System homing */
@@ -950,6 +955,21 @@ bool System_Home(void) {
 
   // Feel free to create a helper function for the homing process in the stepper driver file if needed.
 
+  return false;
+}
+
+bool System_Unlock(void){
+  for(uint32_t i = 0; i < 1500; i++){
+    if(UNLOCKED_DETECTED)
+    {
+      Stepper_Release();
+      return true;
+    }
+    
+    Stepper_Step(STEPPER_CCW, true);
+    delayMS(20);
+  }
+  Stepper_Release();
   return false;
 }
 
