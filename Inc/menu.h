@@ -14,6 +14,7 @@
 #define LEFT   1
 #define RIGHT  2
 
+
 void update_ribbon(uint16_t game_time_s, bool game_paused);
 void update_menu(uint8_t selection, const char *const menu_options[], uint8_t num_selections);
 

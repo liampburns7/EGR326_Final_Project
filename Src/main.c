@@ -40,6 +40,7 @@
 #define LID_CLOSED (!(GPIOA->IDR & (1U << 10)))
 #define LOCKED_DETECTED (!(GPIOA->IDR & (1U << 11)))
 #define UNLOCKED_DETECTED (!(GPIOA->IDR & (1U << 12)))
+#define WATCHDOG_TEST (!(GPIOC->IDR & (1U << 10)))
 
 
 /******************** GLOBAL VARIABLES ********************/
@@ -910,6 +911,12 @@ bool System_Init(void) {
   GPIOA->PUPDR &= ~0x03F00000;  // Clear bits
   GPIOA->PUPDR |= 0x01500000;   // PA10-12 Pull-up
 
+  // Watchdog test switch config
+  RCC->AHB1ENR |= (1U << 2);         // Enable GPIOC clock
+  GPIOC->MODER &= ~(3U << 20);       // PC10 input mode
+  GPIOC->PUPDR &= ~(3U << 20);       // Clear pull-up/down bits
+  GPIOC->PUPDR |=  (1U << 20);       // Enable internal pull-up
+
   // Seed random based on current RTC seconds. Should be random enough.
   // Replace with a static integer for repeatability
   srand(get_current_seconds());
@@ -946,19 +953,14 @@ bool System_Home(void) {
 
   }
   Stepper_Release();
-  /* System homing */
-  // Matt, you can write the stepper code for this part. It should home the stepper motor and return true if successful, false if not.
-
-  // The stepper motor should be homed to a known position, which can be determined by moving the motor until a hall sensor is triggered. 
-  // Once the limit switch is triggered, the motor should stop and set its current position as the home position.
-  // If the limit switch is not triggered within a certain number of steps, the function should return false to indicate a fault.
-
-  // Feel free to create a helper function for the homing process in the stepper driver file if needed.
 
   return false;
 }
 
+
+
 bool System_Unlock(void){
+
   for(uint32_t i = 0; i < 1500; i++){
     if(UNLOCKED_DETECTED)
     {
@@ -967,8 +969,9 @@ bool System_Unlock(void){
     }
     
     Stepper_Step(STEPPER_CCW, true);
-    delayMS(20);
+    delayMS(12);
   }
+
   Stepper_Release();
   return false;
 }
@@ -1320,7 +1323,9 @@ void game_update(bool ribbon) {
   Button_Update(&pause_button, now);
   Button_Update(&hint_button, now);
 
-  IWDG->KR = 0xAAAA; // Kick the dog
+  if(!WATCHDOG_TEST){
+    IWDG->KR = 0xAAAA; // Kick the dog
+  }
 }
 
 static void show_hint_unavailable(void) {
